@@ -114,3 +114,23 @@ If EVM wallets fail to open, the WalletConnect project ID was empty at build tim
 - Next.js 16.4.1 currently emits a security advisory nudge during local builds.
   In CI/Coolify no TTY is present, so the nudge does not block; still, plan to
   upgrade Next.js after the deployment is verified.
+
+## Build performance
+
+- **Bun 1.4.5** is pinned in `package.json` (`packageManager`) and the Dockerfile
+  (security release).
+- BuildKit cache mounts keep repeat builds fast:
+  - `/root/.bun/install/cache` — package downloads
+  - `/app/.next/cache` — Turbopack compile cache
+  - `/app/.generated` — validated RPC metadata
+- Docker sets `SKIP_RPC_VALIDATION=1` and `NEXT_BUILD_CPUS=6`:
+  - RPC metadata is reused while it is younger than
+    `RPC_METADATA_MAX_AGE_MS` (default 7 days); otherwise `rpc:generate`
+    revalidates and refreshes the cache.
+  - Static generation runs with 6 workers (8-core host).
+- Keep `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` **runtime-only** in Coolify
+  (`buildtime=false`) so they are not passed as Docker build args.
+- Do not run a global `docker builder prune` on this host: it deletes the warm
+  build caches.
+- Typical timings: first build ~2–3 minutes; warm code-only build ~40–60s;
+  runtime image ~457 MB.
