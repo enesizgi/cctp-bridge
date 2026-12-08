@@ -27,7 +27,7 @@ RUN --mount=type=cache,target=/app/.next/cache,sharing=locked \
     bun run build
 
 # ---------------------------------------------------------------------------
-# Runtime
+# Runtime (Next.js standalone: traced server deps only)
 # ---------------------------------------------------------------------------
 FROM node:22-slim AS runner
 WORKDIR /app
@@ -36,21 +36,18 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 
-# Full node_modules keeps drizzle-kit available for the entrypoint migration.
-# Single-server deployment; storage is a Docker volume, not a cluster.
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/.generated ./.generated
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
-COPY --from=builder /app/package.json /app/bun.lock ./
-COPY --from=builder /app/next.config.js ./
-COPY --from=builder /app/drizzle.config.ts ./
 COPY --from=builder /app/drizzle ./drizzle
-COPY --from=builder /app/lib/db/schema.ts ./lib/db/schema.ts
+COPY --from=builder /app/scripts/migrate.mjs ./scripts/migrate.mjs
+
+# Ensure the drizzle migrator subpath is available to the entrypoint.
+COPY --from=builder /app/node_modules/drizzle-orm ./node_modules/drizzle-orm
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 3000
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["./node_modules/.bin/next", "start", "-H", "0.0.0.0", "-p", "3000"]
+CMD ["node", "server.js"]

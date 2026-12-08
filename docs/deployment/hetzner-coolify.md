@@ -2,7 +2,7 @@
 
 The app is a Next.js server application. It needs:
 
-- a Node runtime for `next start` (Dockerfile in repo root),
+- a Node runtime for the Next.js standalone server (Dockerfile in repo root),
 - the API routes (`/api/fees/standard`, `/api/events/burn`, `/api/sui-grpc/*`),
 - a libSQL/SQLite database (Turso or a mounted file).
 
@@ -68,7 +68,7 @@ Standard-fee threshold; zero-fee transfers work without them.)
 - Coolify → Application → **Persistent Storage** → add volume, mount path `/data`
 - Set `TURSO_DATABASE_URL=file:/data/cctp.db`
 - Set `TURSO_AUTH_TOKEN=local`
-- The container entrypoint runs `drizzle-kit migrate` on every start.
+- The container entrypoint runs `scripts/migrate.mjs` (drizzle-orm migrator) on every start.
 
 ### Option B — Turso / remote libSQL (recommended for backups)
 
@@ -87,7 +87,7 @@ Hit **Deploy** in Coolify. The Docker build does:
 
 1. `bun install --frozen-lockfile` (Bun 1.3.14, matching `bun.lock`)
 2. `bun run build` → refreshes CCTP metadata, validates RPCs, runs `next build`
-3. runtime image starts with `next start` on port 3000
+3. runtime image contains only the traced standalone server (`node server.js`) on port 3000
 
 Build time is roughly 3–6 minutes; memory peak ~2 GB (server has ~4.7 GB free).
 
