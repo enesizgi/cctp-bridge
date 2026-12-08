@@ -1,6 +1,6 @@
 import type { BridgeResult } from "@circle-fin/bridge-kit";
 import type { DerivedStep } from "@/lib/hooks/useBridgeSteps";
-import type { ChainId } from "@/lib/types";
+import type { ChainId, ChainType } from "@/lib/types";
 
 export type BridgeResultWithMeta = BridgeResult & { completedAt?: Date };
 
@@ -44,6 +44,8 @@ export interface ClaimSectionProps {
   showClaimButton: boolean;
   amount: string;
   destinationLabel: string;
+  /** Ecosystem of the destination, used to gate the claim on wallet connection */
+  destinationChainType?: ChainType;
   onDestinationChain: boolean;
   isClaiming: boolean;
   isCheckingMint: boolean;

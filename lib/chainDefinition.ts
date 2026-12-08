@@ -107,7 +107,7 @@ export const toChainDefinition = (
   chain: UniversalChainMetadata
 ): ChainDefinition => {
   const base = {
-    chain: chain.chain as ChainDefinition["chain"],
+    chain: chain.chain as unknown as ChainDefinition["chain"],
     name: chain.name,
     nativeCurrency: chain.nativeCurrency,
     isTestnet: chain.isTestnet,
@@ -127,6 +127,16 @@ export const toChainDefinition = (
       type: "evm",
       chainId: chain.chainId,
     };
+  }
+
+  if (chain.type === "sui") {
+    // Sui is not part of the Bridge Kit ChainDefinition union. The result is only
+    // consumed by display/persistence code (name, explorer URL, addresses), so a
+    // minimal structural definition is sufficient.
+    return {
+      ...base,
+      type: "sui",
+    } as unknown as ChainDefinition;
   }
 
   return {

@@ -62,10 +62,14 @@ export async function reserveStandardFee(input: StandardFeeRequest) {
     if (saved.address !== address || saved.amountAtomic !== Number(input.amountAtomic) || saved.sourceChainId !== String(input.sourceChainId) || saved.status !== "reserved") throw new Error("Fee reservation already used");
     return saved;
   }
-  await previewStandardFee(input);
+  const preview = await previewStandardFee(input);
   const config = getFastTransferFeeConfig();
   const recipient = typeof input.sourceChainId === "number" ? config.evmRecipient : config.solanaRecipient;
-  if (!recipient) throw new Error("Standard fee recipient is not configured");
+  // A zero-fee reservation still records cumulative volume, so a recipient is
+  // only required once the wallet actually crosses the fee threshold.
+  if (preview.chargeFee && !recipient) {
+    throw new Error("Standard fee recipient is not configured");
+  }
   return db.transaction(async tx => {
     const previous = await tx.query.standardFeeReservations.findFirst({ where: eq(reservations.id, input.requestId) });
     if (previous) {
@@ -75,9 +79,14 @@ export async function reserveStandardFee(input: StandardFeeRequest) {
     await tx.insert(accounts).values({ address }).onConflictDoNothing();
     const account = (await tx.select().from(accounts).where(eq(accounts.address, address)))[0];
     const quote = quoteCumulativeFee(BigInt(account.volumeAtomic), BigInt(account.nextThresholdAtomic), BigInt(input.amountAtomic));
+    if (quote.fee > 0n && !recipient) {
+      throw new Error("Standard fee recipient is not configured");
+    }
     const r = {
       id: input.requestId, token: randomUUID(), address, sourceChainId: String(input.sourceChainId),
-      amountAtomic: Number(input.amountAtomic), feeAtomic: Number(quote.fee), recipient,
+      // The column is non-null; an empty value is only reachable while the
+      // quoted fee is zero and no fee address is configured.
+      amountAtomic: Number(input.amountAtomic), feeAtomic: Number(quote.fee), recipient: recipient ?? "",
       nextThresholdAtomic: Number(quote.nextThreshold), status: "reserved" as const, createdAt: Date.now(),
     };
     await tx.insert(reservations).values(r);
@@ -97,7 +106,13 @@ export async function updateStandardFee(id: string, token: string, action: "broa
   return db.transaction(async tx => {
     const r = (await tx.select().from(reservations).where(and(eq(reservations.id, id), eq(reservations.token, token))))[0];
     if (!r) throw new Error("Invalid fee reservation");
-    if (burnHash && !r.sourceChainId.startsWith("Solana")) burnHash = burnHash.toLowerCase();
+    if (
+      burnHash &&
+      !r.sourceChainId.startsWith("Solana") &&
+      !r.sourceChainId.startsWith("Sui")
+    ) {
+      burnHash = burnHash.toLowerCase();
+    }
     if (action === "submit") {
       if (r.burnHash === burnHash && ["confirmed", "failed"].includes(r.status)) return r;
       if (!burnHash || !["broadcasting", "submitted"].includes(r.status) || (r.burnHash && r.burnHash !== burnHash)) throw new Error("Invalid burn submission");

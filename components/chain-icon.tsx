@@ -6,7 +6,7 @@ import Image from "next/image";
 import NetworkArc from "@web3icons/react/icons/networks/NetworkArc";
 import NetworkInjective from "@web3icons/react/icons/networks/NetworkInjective";
 import type { ChainId } from "@/lib/types";
-import { isSolanaChain } from "@/lib/types";
+import { isSolanaChain, isSuiChain } from "@/lib/types";
 
 interface ChainIconProps {
   chainId: ChainId;
@@ -75,6 +75,18 @@ export function ChainIcon({ chainId, size, className }: ChainIconProps) {
   // Upstream Arc metadata currently identifies only its testnet chain ID.
   if (chainId === 5042 || chainId === 5042002) {
     return <NetworkArc size={size} variant="branded" className={className} aria-label="Arc" />;
+  }
+
+  // Handle Sui chains using TokenIcon with SUI symbol
+  if (isSuiChain(chainId)) {
+    return (
+      <TokenIcon
+        symbol="SUI"
+        size={size}
+        variant="branded"
+        className={className}
+      />
+    );
   }
 
   // Handle Solana chains using TokenIcon with SOL symbol

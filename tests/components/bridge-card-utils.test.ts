@@ -1,10 +1,33 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildChainOptions,
   getEstimateLabels,
   getTotalBridgeFee,
   getYouWillReceive,
+  parseChainOptionValue,
 } from "@/components/bridge-card/utils";
+import { getAllSupportedChains } from "@/lib/metadata";
 import type { BridgeEstimate } from "@/lib/cctp/types";
+
+describe("chain option values", () => {
+  it("lists Sui as a selectable chain in testnet mode", () => {
+    const options = buildChainOptions({
+      supportedEvmChains: [],
+      allBridgeKitChains: getAllSupportedChains("testnet"),
+    });
+
+    const sui = options.find((option) => option.id === "Sui_Testnet");
+    expect(sui).toMatchObject({ chainType: "sui", label: "Sui Testnet" });
+  });
+
+  it("parses EVM, Solana and Sui select values", () => {
+    expect(parseChainOptionValue("8453")).toBe(8453);
+    expect(parseChainOptionValue("Solana_Devnet")).toBe("Solana_Devnet");
+    expect(parseChainOptionValue("Sui_Testnet")).toBe("Sui_Testnet");
+    expect(parseChainOptionValue("Sui")).toBe("Sui");
+    expect(parseChainOptionValue("not-a-chain")).toBeNull();
+  });
+});
 
 describe("bridge-card estimate fee labels", () => {
   const estimate: BridgeEstimate = {

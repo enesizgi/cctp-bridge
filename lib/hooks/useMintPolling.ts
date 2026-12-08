@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import type { BridgeResult } from "@circle-fin/bridge-kit";
-import { ChainId, isSolanaChain } from "@/lib/types";
+import { ChainId, isSolanaChain, isSuiChain } from "@/lib/types";
 import { checkMintReadiness, checkSolanaMintStatus } from "@/lib/simulation";
 import { fetchAttestationUniversal, requestReattestation } from "@/lib/iris";
 import { useTransactionStore } from "@/lib/store/transactionStore";
@@ -172,7 +172,7 @@ export function useMintPolling({
       } finally { inFlight = false; }
     };
     void check();
-    const interval = setInterval(() => void check(), isSolanaChain(destinationChainId) ? SOLANA_POLL_INTERVAL_MS : EVM_MINT_POLL_INTERVAL_MS);
+    const interval = setInterval(() => void check(), isSolanaChain(destinationChainId) || isSuiChain(destinationChainId) ? SOLANA_POLL_INTERVAL_MS : EVM_MINT_POLL_INTERVAL_MS);
     return () => { cancelled = true; clearInterval(interval); };
   }, [automaticClaim, isSuccess, hasBurnCompleted, burnTxHash, sourceChainId, destinationChainId, recipientAddress, updateTransaction, isDocumentVisible, forwardingRetry]);
 
@@ -189,7 +189,9 @@ export function useMintPolling({
     if (!burnTxHash || !sourceChainId || !destinationChainId) return false;
 
     // EVM polling only for EVM destinations
-    if (isSolanaChain(destinationChainId)) return false;
+    if (isSolanaChain(destinationChainId) || isSuiChain(destinationChainId)) {
+      return false;
+    }
 
     const referenceTime = burnCompletedAt ?? startedAt;
     if (!referenceTime) return false;
@@ -220,8 +222,10 @@ export function useMintPolling({
     if (isSuccess) return false;
     if (!burnTxHash || !sourceChainId || !destinationChainId) return false;
 
-    // Only poll for Solana destinations
-    if (!isSolanaChain(destinationChainId)) return false;
+    // Only poll for non-EVM destinations (Sui/Solana)
+    if (!isSolanaChain(destinationChainId) && !isSuiChain(destinationChainId)) {
+      return false;
+    }
 
     // Don't poll if burn hasn't completed
     if (!hasBurnCompleted) return false;
@@ -388,6 +392,9 @@ export function useMintPolling({
             if (!destinationChainId) {
               freshnessError =
                 "Circle returned an expiring attestation before the destination was known. Waiting for a fresh re-attestation.";
+            } else if (isSuiChain(destinationChainId)) {
+              // Sui readiness is validated on-chain when the claim executes.
+              attestationIsFresh = true;
             } else if (isSolanaChain(destinationChainId)) {
               const readiness = await checkSolanaMintStatus(destinationChainId, {
                 nonce: result.nonce,
@@ -509,7 +516,7 @@ export function useMintPolling({
     const checkMint = async () => {
       if (!burnTxHash || !sourceChainId || !destinationChainId) return;
       if (!isMountedRef.current) return;
-      if (isSolanaChain(destinationChainId)) return;
+      if (isSolanaChain(destinationChainId) || isSuiChain(destinationChainId)) return;
       if (!isDocumentVisible()) return;
 
       setMintSimulation((prev) => ({ ...prev, checking: true }));

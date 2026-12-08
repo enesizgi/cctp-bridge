@@ -7,11 +7,11 @@ import { HomepageContent } from "@/components/homepage-content";
 
 export const metadata: Metadata = {
   title: "CCTP Bridge — Bridge Native USDC | CCTP.io",
-  description: "Bridge native USDC across Ethereum, Base, Arbitrum, Solana and other supported networks with Circle CCTP. Compare transfer speeds, fees and recovery options.",
+  description: "Bridge native USDC across Ethereum, Base, Arbitrum, Solana, Sui and other supported networks with Circle CCTP. Compare transfer speeds, fees and recovery options.",
   alternates: { canonical: "https://www.cctp.io/" },
   openGraph: {
     title: "CCTP Bridge — Bridge Native USDC | CCTP.io",
-    description: "Bridge native USDC across EVM and Solana. Compare Fast and Standard transfers, fees and recovery options.",
+    description: "Bridge native USDC across EVM, Solana and Sui. Compare Fast and Standard transfers, fees and recovery options.",
     url: "https://www.cctp.io/", siteName: "CCTP.io", type: "website",
     images: [{ url: "https://www.cctp.io/og.png", width: 1000, height: 525, alt: "CCTP Bridge" }],
   },

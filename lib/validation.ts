@@ -144,6 +144,18 @@ export const validateUniversalAddress = (
         warning: "Address length is unusual — please double-check",
       };
     }
+  } else if (chainType === "sui") {
+    // Sui addresses are 32 bytes rendered as 0x + up to 64 hex characters.
+    // Short forms omit leading zeroes; the builder normalizes them.
+    if (!/^0x[a-fA-F0-9]{1,64}$/.test(trimmed)) {
+      return { isValid: false, error: "Invalid Sui address format" };
+    }
+    if (trimmed.length !== 66) {
+      return {
+        isValid: true,
+        warning: "Sui addresses are usually 64 hex characters — double-check",
+      };
+    }
   }
 
   return { isValid: true };

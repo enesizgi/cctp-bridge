@@ -1,4 +1,4 @@
-import type { SolanaChainId } from "@/lib/types";
+import type { SolanaChainId, SuiChainId } from "@/lib/types";
 
 export type BridgeEnvironment = "mainnet" | "testnet";
 
@@ -81,7 +81,20 @@ export interface SolanaChainMetadata extends BaseChainMetadata {
   rpcEndpoints?: string[];
 }
 
-export type UniversalChainMetadata = EvmChainMetadata | SolanaChainMetadata;
+/**
+ * Sui metadata is not produced by Bridge Kit and is maintained locally in
+ * `lib/metadata/sui.ts`. Package/state object IDs live in `lib/cctp/sui/config.ts`.
+ */
+export interface SuiChainMetadata extends BaseChainMetadata {
+  type: "sui";
+  chain: SuiChainId;
+  rpcEndpoints?: string[];
+}
+
+export type UniversalChainMetadata =
+  | EvmChainMetadata
+  | SolanaChainMetadata
+  | SuiChainMetadata;
 
 export interface GeneratedCctpMetadata {
   version: 1;

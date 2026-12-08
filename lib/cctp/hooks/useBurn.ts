@@ -12,7 +12,10 @@ import { useToast } from "@/components/ui/use-toast";
 import { getExplorerTxUrlUniversal, BRIDGEKIT_ENV } from "@/lib/bridgeConfig";
 import { createEvmPublicClient, createSolanaConnection } from "@/lib/rpc/clients";
 import type { BurnParams, BurnResult, ChainId, SolanaChainId, EvmTxHash } from "../types";
-import { isSolanaChain } from "../types";
+import { isSolanaChain, isSuiChain } from "../types";
+import { useSuiWalletState } from "@/lib/sui/wallet-context";
+import { getSuiCctpConfig } from "../sui/config";
+import { buildSuiBurnTransaction } from "../sui/burn";
 import { handleBurnError } from "../errors";
 import { getCctpDomain, getCctpDomainSafe, FINALITY_THRESHOLDS, isUserRejection } from "../shared";
 
@@ -64,6 +67,9 @@ export function useBurn() {
   // EVM wallet state
   const { address: evmAddress } = useAccount();
   const { data: walletClient } = useWalletClient();
+
+  // Sui wallet state (safe default when no Sui provider is mounted)
+  const suiWallet = useSuiWalletState();
 
   // Solana wallet state
   const solanaWallet = useWallet();
@@ -466,7 +472,82 @@ export function useBurn() {
   );
 
   /**
-   * Execute burn - routes to EVM or Solana based on source chain.
+   * Execute burn on Sui via a CCTP v2 programmable transaction block.
+   */
+  const executeSuiBurn = useCallback(
+    async (params: BurnParams): Promise<BurnResult> => {
+      if (!suiWallet.connected || !suiWallet.address || !suiWallet.client) {
+        throw new Error("Sui wallet not connected");
+      }
+
+      const config = getSuiCctpConfig(BRIDGEKIT_ENV);
+
+      // Sui USDC can live as discrete Coin objects or as a SIP-58 address
+      // balance. The builder picks the right path based on owned coins.
+      let coins: Array<{ coinObjectId: string; balance: bigint }> = [];
+      try {
+        let cursor: string | null | undefined;
+        do {
+          const coinPage = await suiWallet.client.listCoins({
+            owner: suiWallet.address,
+            coinType: config.usdcCoinType,
+            cursor,
+          });
+          coins.push(
+            ...coinPage.objects.map((coin) => ({
+              coinObjectId: coin.objectId,
+              balance: BigInt(coin.balance),
+            }))
+          );
+          cursor = coinPage.hasNextPage ? coinPage.cursor : null;
+        } while (cursor);
+      } catch (error) {
+        console.warn("[useBurn] Unable to load Sui USDC coins; using address balance:", error);
+      }
+
+      const transaction = buildSuiBurnTransaction({
+        amount: params.amount,
+        destinationChainId: params.destinationChainId,
+        mintRecipient: params.recipientAddress,
+        config,
+        coins,
+        transferSpeed: params.transferSpeed,
+        // Circle does not currently offer Fast Transfer on Sui as a source.
+        maxFee: 0n,
+      });
+
+      const { digest } = await suiWallet.signAndExecute(transaction);
+      if (!digest) {
+        throw new Error("Wallet did not return a Sui transaction digest");
+      }
+
+      const explorerUrl = getExplorerTxUrlUniversal(
+        params.sourceChainId,
+        digest,
+        BRIDGEKIT_ENV
+      );
+
+      toast({
+        title: "Transaction sent",
+        description: explorerUrl
+          ? "Your burn transaction has been submitted."
+          : `Burn digest: ${digest.slice(0, 16)}...`,
+      });
+
+      return {
+        success: true,
+        burnTxHash: digest,
+        circleFastFee: 0n,
+        appFastFee: 0n,
+        appFeeBps: undefined,
+        appFeeRecipient: undefined,
+      };
+    },
+    [suiWallet, toast]
+  );
+
+  /**
+   * Execute burn - routes to EVM, Sui, or Solana based on source chain.
    */
   const executeBurn = useCallback(
     async (params: BurnParams, callbacks?: BurnProgressCallbacks): Promise<BurnResult> => {
@@ -474,9 +555,15 @@ export function useBurn() {
       let reservation: StandardFeeReservation | undefined;
       let broadcasting = false;
       let broadcastRequested = false;
-      const address = isSolanaChain(params.sourceChainId) ? solanaWallet.publicKey?.toBase58() : evmAddress;
+      const isSuiSource = isSuiChain(params.sourceChainId);
+      const address = isSuiSource
+        ? suiWallet.address
+        : isSolanaChain(params.sourceChainId)
+          ? solanaWallet.publicKey?.toBase58()
+          : evmAddress;
       try {
-        if (params.transferSpeed === "standard") {
+        // Sui has no app-fee path yet; skip the Standard fee reservation.
+        if (params.transferSpeed === "standard" && !isSuiChain(params.sourceChainId)) {
           if (!address) throw new Error("Connect your wallet to check the Standard fee");
           await recoverStandardFee(address);
           const preview = await previewStandardFeeClient({ address, sourceChainId: params.sourceChainId, amountAtomic: params.amount.toString() });
@@ -501,7 +588,11 @@ export function useBurn() {
           const currentAddress = isSolanaChain(params.sourceChainId) ? currentWallets.current.solanaAddress : currentWallets.current.evmAddress;
           if (!currentWallets.current.mounted || currentAddress !== address) throw new Error("Wallet changed. Please restart the bridge.");
           const request: StandardFeeRequest = {
-            requestId: crypto.randomUUID(), address, sourceChainId: params.sourceChainId,
+            // Sui is excluded by the guard above; the fee service only knows
+            // EVM and Solana source identifiers.
+            requestId: crypto.randomUUID(),
+            address,
+            sourceChainId: params.sourceChainId as number | SolanaChainId,
             amountAtomic: params.amount.toString(), issuedAt: Date.now(),
           };
           reservation = await reserveStandardFeeClient(request);
@@ -517,7 +608,9 @@ export function useBurn() {
           // Only a wallet/RPC send may now have broadcast; a failed API call definitely did not.
           broadcasting = true;
         } : undefined;
-        const result = isSolanaChain(params.sourceChainId)
+        const result = isSuiChain(params.sourceChainId)
+          ? await executeSuiBurn(params)
+          : isSolanaChain(params.sourceChainId)
           ? await executeSolanaBurn(params, beforeBroadcast)
           : await executeEvmBurn(params, callbacks, beforeBroadcast, async () => {
             if (reservation && address) {
@@ -542,7 +635,7 @@ export function useBurn() {
         setIsBurning(false);
       }
     },
-    [executeEvmBurn, executeSolanaBurn, evmAddress, walletClient, solanaWallet, toast, confirmStandardFee]
+    [executeEvmBurn, executeSolanaBurn, executeSuiBurn, evmAddress, walletClient, solanaWallet, suiWallet, toast, confirmStandardFee]
   );
 
   return {

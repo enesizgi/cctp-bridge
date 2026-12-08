@@ -2,11 +2,12 @@
 
 import { useCallback } from "react";
 import type { BridgeResult } from "@circle-fin/bridge-kit";
-import { useSwitchChain } from "wagmi";
+import { useAccount, useSwitchChain } from "wagmi";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useToast } from "@/components/ui/use-toast";
 import { useMint } from "@/lib/cctp/hooks/useMint";
-import { ChainId, isSolanaChain } from "@/lib/types";
+import { useSuiWalletState } from "@/lib/sui/wallet-context";
+import { ChainId, isSolanaChain, isSuiChain } from "@/lib/types";
 
 interface UseClaimHandlerParams {
   destinationChainId: ChainId | undefined;
@@ -48,7 +49,9 @@ export function useClaimHandler({
   onMessageExpired,
 }: UseClaimHandlerParams): UseClaimHandlerResult {
   const { switchChain } = useSwitchChain();
+  const { isConnected } = useAccount();
   const solanaWallet = useWallet();
+  const suiWallet = useSuiWalletState();
   const { toast } = useToast();
   const { executeMint, isMinting } = useMint();
   const connectedSolanaAddress = solanaWallet.publicKey?.toBase58();
@@ -64,6 +67,7 @@ export function useClaimHandler({
     }
 
     const isDestSolana = isSolanaChain(destinationChainId);
+    const isDestSui = isSuiChain(destinationChainId);
     const currentSteps = displayResult?.steps || [];
 
     // Helper to update steps with mint result
@@ -127,7 +131,38 @@ export function useClaimHandler({
       }
     };
 
-    if (isDestSolana) {
+    if (isDestSui) {
+      // SUI DESTINATION
+      if (!suiWallet.connected || !suiWallet.address) {
+        toast({
+          title: "Connect Sui wallet",
+          description: "Connect a Sui wallet to submit the claim.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const targetAddress = normalizeAddress(displayResult?.destination?.address);
+      if (!targetAddress) {
+        toast({
+          title: "Cannot claim",
+          description:
+            "Missing Sui recipient for this transfer. Recover it with Add Pending Transaction before claiming.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const result = await executeMint({
+        burnTxHash,
+        sourceChainId,
+        destinationChainId,
+        targetAddress,
+        existingSteps: currentSteps,
+      });
+
+      handleMintResult(result);
+    } else if (isDestSolana) {
       // SOLANA DESTINATION
       if (!solanaWallet.connected || !connectedSolanaAddress) {
         toast({
@@ -160,6 +195,16 @@ export function useClaimHandler({
       handleMintResult(result);
     } else {
       // EVM DESTINATION
+      if (!isConnected) {
+        toast({
+          title: "Connect wallet",
+          description:
+            "Connect an EVM wallet to claim on the destination chain.",
+          variant: "destructive",
+        });
+        return;
+      }
+
       if (!onDestinationChain) {
         try {
           await switchChain({ chainId: destinationChainId as number });
@@ -193,8 +238,11 @@ export function useClaimHandler({
     displayResult?.steps,
     displayResult?.destination?.address,
     onDestinationChain,
+    isConnected,
     solanaWallet.connected,
     connectedSolanaAddress,
+    suiWallet.connected,
+    suiWallet.address,
     switchChain,
     executeMint,
     onSuccess,

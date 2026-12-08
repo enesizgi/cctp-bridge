@@ -10,11 +10,14 @@ import { useTransactionStore } from "@/lib/store/transactionStore";
 import { useToast } from "@/components/ui/use-toast";
 import {
   isSolanaChain,
+  isSuiChain,
   type MintParams,
   type MintResult,
 } from "../types";
+import { useSuiWalletState } from "@/lib/sui/wallet-context";
 import { executeEvmMint } from "./mint/executeEvmMint";
 import { executeSolanaMint } from "./mint/executeSolanaMint";
+import { executeSuiMint } from "./mint/executeSuiMint";
 
 export function useMint() {
   const { data: walletClient } = useWalletClient();
@@ -26,6 +29,7 @@ export function useMint() {
   });
 
   const solanaWallet = useWallet();
+  const suiWallet = useSuiWalletState();
   const { connection } = useConnection();
   const { updateTransaction } = useTransactionStore();
   const { toast } = useToast();
@@ -39,6 +43,19 @@ export function useMint() {
       setIsMinting(true);
 
       try {
+        if (isSuiChain(destinationChainId)) {
+          return await executeSuiMint({
+            burnTxHash,
+            sourceChainId,
+            destinationChainId,
+            targetAddress,
+            existingSteps,
+            suiWallet,
+            updateTransaction,
+            toast,
+          });
+        }
+
         if (isSolanaChain(destinationChainId)) {
           return await executeSolanaMint({
             burnTxHash,
@@ -67,7 +84,7 @@ export function useMint() {
         setIsMinting(false);
       }
     },
-    [walletClient, solanaWallet, connection, updateTransaction, toast, evmNativeBalance?.value]
+    [walletClient, solanaWallet, suiWallet, connection, updateTransaction, toast, evmNativeBalance?.value]
   );
 
   return {

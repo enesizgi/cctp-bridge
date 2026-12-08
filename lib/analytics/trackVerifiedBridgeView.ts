@@ -7,7 +7,12 @@ import {
   recoverTransactionFromBurnHash,
   recoverTransactionFromNonce,
 } from "@/lib/transactionRecovery";
-import { isSolanaChain, type ChainId, type LocalTransaction } from "@/lib/types";
+import {
+  isSolanaChain,
+  isSuiChain,
+  type ChainId,
+  type LocalTransaction,
+} from "@/lib/types";
 
 interface TrackVerifiedBridgeViewParams {
   sourceChainSegment: string;
@@ -27,7 +32,8 @@ const isTrackableAmount = (amount: unknown): amount is string =>
 
 const isTrackableChainId = (value: unknown): value is ChainId =>
   (typeof value === "number" && Number.isInteger(value) && value > 0) ||
-  (typeof value === "string" && isSolanaChain(value as ChainId));
+  (typeof value === "string" &&
+    (isSolanaChain(value as ChainId) || isSuiChain(value as ChainId)));
 
 const hasTrackableFields = (
   transaction: Pick<LocalTransaction, "amount" | "originChain" | "targetChain">

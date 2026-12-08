@@ -14,15 +14,19 @@ import type {
   ChainId,
   ChainType,
   SolanaChainId,
+  SuiChainId,
   UniversalTxHash,
   EvmTxHash,
 } from "./types";
 import {
   isSolanaChain,
+  isSuiChain,
   getChainType,
   isValidEvmTxHash,
   isValidSolanaTxHash,
+  isValidSuiTxHash,
 } from "./types";
+import { formatSuiMintRecipient } from "./sui/recipient";
 
 // =============================================================================
 // USDC Mint Addresses (Solana)
@@ -101,6 +105,7 @@ export function getCctpDomain(
 
   const chain = chains.find((c) => {
     if (c.type === "evm") return (c as { chainId: number }).chainId === chainId;
+    if (c.type === "sui") return (c as { chain: SuiChainId }).chain === chainId;
     if (c.type === "solana") return (c as { chain: SolanaChainId }).chain === chainId;
     return false;
   });
@@ -146,6 +151,10 @@ export const FINALITY_THRESHOLDS = {
     fast: 1000,
     standard: 2000,
   },
+  sui: {
+    fast: 1000,
+    standard: 2000,
+  },
 } as const;
 
 /**
@@ -177,6 +186,7 @@ export const ZERO_BYTES32 =
  *
  * - EVM addresses (20 bytes): left-pad with zeros to 32 bytes
  * - Solana addresses: compute ATA for USDC, then convert to 32-byte hex
+ * - Sui addresses (32 bytes): use verbatim
  *
  * IMPORTANT: For Solana destinations, CCTP requires the ATA (token account)
  * as mintRecipient, NOT the wallet pubkey.
@@ -185,6 +195,10 @@ export function formatMintRecipientHex(
   address: string,
   destinationChainId: ChainId
 ): `0x${string}` {
+  if (isSuiChain(destinationChainId)) {
+    return formatSuiMintRecipient(address);
+  }
+
   if (isSolanaChain(destinationChainId)) {
     // Solana destination - derive the Associated Token Account for USDC
     const ownerPubkey = new PublicKey(address);
@@ -216,6 +230,12 @@ export function formatMintRecipientPubkey(
   address: string,
   destinationChainId: ChainId
 ): PublicKey {
+  if (isSuiChain(destinationChainId)) {
+    // Sui addresses are 32 bytes; Anchor expects a 32-byte PublicKey.
+    const hex = formatSuiMintRecipient(address).slice(2);
+    return new PublicKey(Buffer.from(hex, "hex"));
+  }
+
   if (isSolanaChain(destinationChainId)) {
     // Solana destination - derive the Associated Token Account for USDC
     const ownerPubkey = new PublicKey(address);
@@ -285,7 +305,7 @@ export function normalizeHash(
   hash: string,
   chainType: ChainType
 ): UniversalTxHash {
-  if (chainType === "solana") {
+  if (chainType === "solana" || chainType === "sui") {
     return hash.trim();
   }
 
@@ -310,6 +330,7 @@ export function asEvmTxHash(value: unknown): EvmTxHash | undefined {
 export function asUniversalTxHash(value: unknown): UniversalTxHash | undefined {
   if (isValidEvmTxHash(value)) return value;
   if (isValidSolanaTxHash(value)) return value;
+  if (isValidSuiTxHash(value)) return value;
   return undefined;
 }
 
@@ -328,6 +349,12 @@ export const IRIS_API_ENDPOINTS = {
  */
 export function getIrisApiUrl(chainId: ChainId): string {
   // Determine testnet status
+  if (isSuiChain(chainId)) {
+    return chainId === "Sui_Testnet"
+      ? IRIS_API_ENDPOINTS.testnet
+      : IRIS_API_ENDPOINTS.mainnet;
+  }
+
   if (isSolanaChain(chainId)) {
     return chainId === "Solana_Devnet"
       ? IRIS_API_ENDPOINTS.testnet
@@ -354,4 +381,4 @@ export function getIrisApiUrl(chainId: ChainId): string {
 // Re-exports for convenience
 // =============================================================================
 
-export { isSolanaChain, getChainType } from "./types";
+export { isSolanaChain, isSuiChain, isNonEvmChain, getChainType } from "./types";

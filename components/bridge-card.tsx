@@ -40,6 +40,8 @@ import { estimateBridgeFee } from "@/lib/cctp/estimate";
 import type { BridgeEstimate } from "@/lib/cctp/types";
 import { useBalance } from "@/lib/hooks/useBalance";
 import { useSolanaBalance } from "@/lib/hooks/useSolanaBalance";
+import { useSuiBalance } from "@/lib/hooks/useSuiBalance";
+import { useSuiWalletState } from "@/lib/sui/wallet-context";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useDebouncedAddressValidation } from "@/lib/hooks/useDebouncedAddressValidation";
 import { useToast } from "@/components/ui/use-toast";
@@ -50,6 +52,7 @@ import {
 } from "@/components/loading/LoadingStates";
 import ConnectGuard from "@/components/guards/ConnectGuard";
 import SolanaConnectGuard from "@/components/guards/SolanaConnectGuard";
+import SuiConnectGuard from "@/components/guards/SuiConnectGuard";
 import type { BridgeResult, ChainDefinition } from "@circle-fin/bridge-kit";
 import {
   TransferSpeed,
@@ -78,6 +81,7 @@ import {
   getEstimateLabels as buildEstimateLabels,
   hasCompleteBridgeForm,
   parseAmountToState,
+  parseChainOptionValue,
   sortChainOptionsByConnection,
   type ChainOption,
 } from "@/components/bridge-card/utils";
@@ -131,6 +135,12 @@ export function BridgeCard({
     usdcFormatted: solanaUsdcFormatted,
     isLoading: solanaIsUsdcLoading,
   } = useSolanaBalance({ enabled: enableFormQueries });
+  const suiWallet = useSuiWalletState();
+  const {
+    usdcBalance: suiUsdcBalance,
+    usdcFormatted: suiUsdcFormatted,
+    isLoading: suiIsUsdcLoading,
+  } = useSuiBalance({ enabled: enableFormQueries });
 
   // State
   const [sourceChainId, setSourceChainId] = useState<ChainId | null>(
@@ -234,9 +244,12 @@ export function BridgeCard({
     if (chainOption.chainType === "solana") {
       return solanaWallet.connected;
     }
+    if (chainOption.chainType === "sui") {
+      return suiWallet.connected;
+    }
     // EVM: connected if wallet is on this chain
     return chain?.id === chainOption.id;
-  }, [chain?.id, solanaWallet.connected]);
+  }, [chain?.id, solanaWallet.connected, suiWallet.connected]);
 
   const destinationOptions = useMemo(() => {
     const baseOptions = sourceChainId != null
@@ -279,9 +292,24 @@ export function BridgeCard({
   );
 
   // Unified balance values based on source chain type
-  const usdcBalance = sourceChainType === "solana" ? solanaUsdcBalance : evmUsdcBalance;
-  const usdcFormatted = sourceChainType === "solana" ? solanaUsdcFormatted : evmUsdcFormatted;
-  const isUsdcLoading = sourceChainType === "solana" ? solanaIsUsdcLoading : evmIsUsdcLoading;
+  const usdcBalance =
+    sourceChainType === "solana"
+      ? solanaUsdcBalance
+      : sourceChainType === "sui"
+        ? suiUsdcBalance
+        : evmUsdcBalance;
+  const usdcFormatted =
+    sourceChainType === "solana"
+      ? solanaUsdcFormatted
+      : sourceChainType === "sui"
+        ? suiUsdcFormatted
+        : evmUsdcFormatted;
+  const isUsdcLoading =
+    sourceChainType === "solana"
+      ? solanaIsUsdcLoading
+      : sourceChainType === "sui"
+        ? suiIsUsdcLoading
+        : evmIsUsdcLoading;
   const disableBalanceCheck = process.env.NEXT_PUBLIC_DISABLE_BALANCE_CHECK === "1";
 
   // For Solana, check if Solana wallet is connected; for EVM, check if chain matches
@@ -289,8 +317,11 @@ export function BridgeCard({
     if (sourceChainType === "solana") {
       return solanaWallet.connected;
     }
+    if (sourceChainType === "sui") {
+      return suiWallet.connected;
+    }
     return sourceChainId == null ? !!chain : !!chain && chain.id === sourceChainId;
-  }, [sourceChainType, solanaWallet.connected, sourceChainId, chain]);
+  }, [sourceChainType, solanaWallet.connected, suiWallet.connected, sourceChainId, chain]);
 
   // Detect cross-ecosystem bridging (EVM↔Solana)
   const isCrossEcosystem = useMemo(() => {
@@ -302,9 +333,11 @@ export function BridgeCard({
   // Uses the connected wallet from the target ecosystem
   const crossEcosystemTargetAddress = useMemo(() => {
     if (!isCrossEcosystem || !targetChainType) return undefined;
-    // If target is EVM, use connected EVM address; if Solana, use Solana pubkey
-    return targetChainType === "evm" ? address : solanaWallet.publicKey?.toBase58();
-  }, [isCrossEcosystem, targetChainType, address, solanaWallet.publicKey]);
+    // Use the connected wallet from the target ecosystem.
+    if (targetChainType === "evm") return address;
+    if (targetChainType === "sui") return suiWallet.address;
+    return solanaWallet.publicKey?.toBase58();
+  }, [isCrossEcosystem, targetChainType, address, solanaWallet.publicKey, suiWallet.address]);
 
   // Destination address used for validation when recipient is auto-derived
   const validationTargetAddress = useMemo(() => {
@@ -316,8 +349,13 @@ export function BridgeCard({
 
   // Default destination wallet for non-custom recipient flows
   const defaultTargetWalletAddress = useMemo(
-    () => (targetChainType === "solana" ? solanaWallet.publicKey?.toBase58() : address),
-    [targetChainType, solanaWallet.publicKey, address]
+    () =>
+      targetChainType === "solana"
+        ? solanaWallet.publicKey?.toBase58()
+        : targetChainType === "sui"
+          ? suiWallet.address
+          : address,
+    [targetChainType, solanaWallet.publicKey, suiWallet.address, address]
   );
 
   const fastTransferSupported = useMemo(() => {
@@ -582,20 +620,26 @@ export function BridgeCard({
       hasCompleteBridgeForm({
         sourceChainType,
         solanaConnected: solanaWallet.connected,
+        suiConnected: suiWallet.connected,
         evmChainConnected: !!chain,
         isSourceChainSynced,
         hasTargetChain: !!targetChain || !!targetChainId,
         hasAmount: !!amount,
       }),
-    [sourceChainType, solanaWallet.connected, chain, isSourceChainSynced, targetChain, targetChainId, amount]
+    [sourceChainType, solanaWallet.connected, suiWallet.connected, chain, isSourceChainSynced, targetChain, targetChainId, amount]
   );
 
   const quoteRecipient = useMemo(() => resolveRecipientForSend({
     isCrossEcosystem, diffWallet, crossEcosystemTargetAddress,
     validationTargetAddress, targetAddress, defaultTargetWalletAddress,
-    senderAddress: sourceChainType === "solana" ? solanaWallet.publicKey?.toBase58() : address,
+    senderAddress:
+      sourceChainType === "solana"
+        ? solanaWallet.publicKey?.toBase58()
+        : sourceChainType === "sui"
+          ? suiWallet.address
+          : address,
   }).finalTargetAddress, [isCrossEcosystem, diffWallet, crossEcosystemTargetAddress, validationTargetAddress,
-    targetAddress, defaultTargetWalletAddress, sourceChainType, solanaWallet.publicKey, address]);
+    targetAddress, defaultTargetWalletAddress, sourceChainType, solanaWallet.publicKey, suiWallet.address, address]);
 
   // Can we estimate? No wallet required with custom estimate function
   const hasSolanaWallet = solanaWallet.connected && !!solanaWallet.wallet?.adapter;
@@ -729,10 +773,8 @@ export function BridgeCard({
     // Mark that user has explicitly changed the source chain
     userChangedSourceRef.current = true;
 
-    // Check if this is a Solana chain (string identifier)
-    if (chainIdValue.startsWith("Solana")) {
-      // For Solana chains, just update the source chain state
-      // No need to switch EVM wallet chain
+    // Non-EVM chains use string identifiers and have no EVM network to switch.
+    if (chainIdValue.startsWith("Solana") || chainIdValue.startsWith("Sui")) {
       setSourceChainId(chainIdValue as ChainId);
       return;
     }
@@ -766,7 +808,11 @@ export function BridgeCard({
         ? getChainType(selectedSourceId)
         : "evm";
       const hasSourceWallet =
-        selectedSourceType === "solana" ? solanaWallet.connected : !!chain;
+        selectedSourceType === "solana"
+          ? solanaWallet.connected
+          : selectedSourceType === "sui"
+            ? suiWallet.connected
+            : !!chain;
 
       if (
         !selectedSourceId ||
@@ -792,9 +838,12 @@ export function BridgeCard({
         return false;
       }
 
-      const senderAddress = selectedSourceType === "solana"
-        ? solanaWallet.publicKey?.toBase58()
-        : address;
+      const senderAddress =
+        selectedSourceType === "solana"
+          ? solanaWallet.publicKey?.toBase58()
+          : selectedSourceType === "sui"
+            ? suiWallet.address
+            : address;
 
       // Lock recipient at click time using a single source of truth.
       // This prevents stale state from diverging from connected wallet state.
@@ -1047,6 +1096,8 @@ export function BridgeCard({
       diffWallet,
       solanaWallet.publicKey,
       solanaWallet.connected,
+      suiWallet.address,
+      suiWallet.connected,
       isCrossEcosystem,
       crossEcosystemTargetAddress,
       targetAddress,
@@ -1288,7 +1339,7 @@ export function BridgeCard({
 
     // Show "Enter Address" when bridging from Solana without EVM wallet connected
     const needsDestinationAddress =
-      sourceChainType === "solana" &&
+      (sourceChainType === "solana" || sourceChainType === "sui") &&
       isCrossEcosystem &&
       !crossEcosystemTargetAddress &&
       !validationTargetAddress;
@@ -1315,6 +1366,14 @@ export function BridgeCard({
           {buttonText}
         </LoadingButton>
       );
+
+      if (sourceChainType === "sui") {
+        return (
+          <SuiConnectGuard message="Connect Sui wallet to bridge">
+            {button}
+          </SuiConnectGuard>
+        );
+      }
 
       return sourceChainType === "solana" ? (
         <SolanaConnectGuard message={speed === TransferSpeed.FAST ? "Connect Solana wallet to bridge fast" : "Connect Solana wallet to bridge"}>{button}</SolanaConnectGuard>
@@ -1445,10 +1504,15 @@ export function BridgeCard({
       const sourceChainIdForResult = sourceId ?? undefined;
       // Use targetId directly - it's already the correct ChainId type (number for EVM, string for Solana)
       const targetChainIdForResult = targetId ?? undefined;
+      const sourceChainTypeForResult = sourceChainIdForResult
+        ? getChainType(sourceChainIdForResult)
+        : "evm";
       const sourceAddressValue =
-        sourceChainIdForResult && getChainType(sourceChainIdForResult) === "solana"
+        sourceChainTypeForResult === "solana"
           ? (solanaWallet.publicKey?.toBase58() ?? "")
-          : (address ?? "");
+          : sourceChainTypeForResult === "sui"
+            ? (suiWallet.address ?? "")
+            : (address ?? "");
 
       const sourceChainDef = sourceChainIdForResult
         ? getBridgeChainByIdUniversal(sourceChainIdForResult)
@@ -1556,7 +1620,7 @@ export function BridgeCard({
                 <Select
                   value={sourceChainId != null ? sourceChainId.toString() : ""}
                   onValueChange={handleSwitchChain}
-                  disabled={isLoading || isSwitchingChain || (!address && !solanaWallet.connected)}
+                  disabled={isLoading || isSwitchingChain || (!address && !solanaWallet.connected && !suiWallet.connected)}
                 >
                   <SelectTrigger className="bg-slate-700/50 border-slate-600 text-white">
                     <SelectValue placeholder="Select Chain...">
@@ -1627,9 +1691,9 @@ export function BridgeCard({
                 <Select
                   value={targetChainId != null ? targetChainId.toString() : ""}
                   onValueChange={(value) => {
-                    // Handle both EVM (number) and Solana (string) chain IDs
-                    const chainId = value.startsWith("Solana") ? value : Number(value);
-                    const selectedChain = chainOptionById.get(chainId as ChainId);
+                    const chainId = parseChainOptionValue(value);
+                    if (chainId == null) return;
+                    const selectedChain = chainOptionById.get(chainId);
                     if (selectedChain) {
                       setTargetChainId(selectedChain.id);
                     }
@@ -1720,7 +1784,7 @@ export function BridgeCard({
           </div>
 
           {/* Custom Recipient Address */}
-          {(address || solanaWallet.publicKey) && targetChainId && (
+          {(address || solanaWallet.publicKey || suiWallet.address) && targetChainId && (
             <div className="space-y-3">
               {/* Show checkbox only for same-ecosystem bridging */}
               {!isCrossEcosystem && (
@@ -1751,7 +1815,7 @@ export function BridgeCard({
               {isCrossEcosystem && crossEcosystemTargetAddress && (
                 <div className="space-y-2">
                   <Label className="text-sm text-slate-300">
-                    Destination Wallet on {targetChainType === "solana" ? "Solana" : "EVM"}
+                    Destination Wallet on {targetChainType === "solana" ? "Solana" : targetChainType === "sui" ? "Sui" : "EVM"}
                   </Label>
                   <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-slate-700/50 border border-slate-600">
                     <span className="text-white font-mono text-sm truncate">
@@ -1779,7 +1843,7 @@ export function BridgeCard({
                     )}
                   </div>
                   <Input
-                    placeholder={targetChainType === "solana" ? "Solana address..." : "0x..."}
+                    placeholder={targetChainType === "solana" ? "Solana address..." : targetChainType === "sui" ? "Sui address (0x...)" : "0x..."}
                     value={targetAddress || ""}
                     onChange={(e) => setTargetAddress(e.target.value)}
                     className={`bg-slate-700/50 border-slate-600 text-white ${

@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useWalletClient } from "wagmi";
-import { ChainId, isSolanaChain } from "@/lib/types";
+import { ChainId, isSolanaChain, isSuiChain } from "@/lib/types";
+import { useSuiWalletState } from "@/lib/sui/wallet-context";
 import { createEvmPublicClient, createSolanaConnection } from "@/lib/rpc/clients";
 import { notifyStandardFeeReceipt } from "@/lib/cctp/standardFeeClient";
 
@@ -51,8 +52,11 @@ export function useBurnPolling({
   disabled = false,
 }: UseBurnPollingParams) {
   const { data: walletClient } = useWalletClient();
+  const suiWallet = useSuiWalletState();
   const evmPublicClient = useMemo(() => {
-    if (!sourceChainId || isSolanaChain(sourceChainId)) return null;
+    if (!sourceChainId || isSolanaChain(sourceChainId) || isSuiChain(sourceChainId)) {
+      return null;
+    }
     return createEvmPublicClient(sourceChainId, { walletClient });
   }, [sourceChainId, walletClient]);
   const solanaConnection = useMemo(() => {
@@ -103,7 +107,7 @@ export function useBurnPolling({
 
   // EVM burn polling
   const checkEvmBurn = useCallback(async () => {
-    if (!burnTxHash || !evmPublicClient || isSolanaChain(sourceChainId!)) return;
+    if (!burnTxHash || !evmPublicClient || isSolanaChain(sourceChainId!) || isSuiChain(sourceChainId!)) return;
     if (!isMountedRef.current) return;
 
     setState((prev) => ({ ...prev, checking: true }));
@@ -228,6 +232,63 @@ export function useBurnPolling({
     }
   }, [burnTxHash, sourceChainId, solanaConnection]);
 
+  // Sui burn polling
+  const checkSuiBurn = useCallback(async () => {
+    if (!burnTxHash || !sourceChainId || !isSuiChain(sourceChainId)) return;
+    if (!suiWallet.client) return;
+    if (!isMountedRef.current) return;
+
+    setState((prev) => ({ ...prev, checking: true }));
+
+    try {
+      const response = await suiWallet.client.getTransaction({
+        digest: burnTxHash,
+        include: { effects: true },
+      });
+
+      if (!isMountedRef.current) return;
+
+      const transaction =
+        response.$kind === "Transaction"
+          ? response.Transaction
+          : response.FailedTransaction;
+
+      if (transaction.status.success) {
+        notifyFeeReceipt(burnTxHash);
+        setState({
+          confirmed: true,
+          failed: false,
+          timedOut: false,
+          checking: false,
+          lastChecked: new Date(),
+        });
+        onBurnConfirmedRef.current?.();
+      } else {
+        const errorMsg =
+          transaction.status.error?.message ??
+          "Burn transaction failed on Sui";
+        setState({
+          confirmed: false,
+          failed: true,
+          timedOut: false,
+          checking: false,
+          lastChecked: new Date(),
+          error: errorMsg,
+        });
+        onBurnFailedRef.current?.(errorMsg);
+      }
+    } catch (error) {
+      if (!isMountedRef.current) return;
+      // A missing block is expected right after submission; keep polling.
+      setState((prev) => ({
+        ...prev,
+        checking: false,
+        lastChecked: new Date(),
+      }));
+      console.debug("Sui burn status check pending:", error);
+    }
+  }, [burnTxHash, sourceChainId, suiWallet.client]);
+
   // Main polling effect
   useEffect(() => {
     const shouldPoll =
@@ -251,7 +312,11 @@ export function useBurnPolling({
       startTimeRef.current = Date.now();
     }
 
-    const checkBurn = isSolanaChain(sourceChainId!) ? checkSolanaBurn : checkEvmBurn;
+    const checkBurn = isSuiChain(sourceChainId!)
+      ? checkSuiBurn
+      : isSolanaChain(sourceChainId!)
+        ? checkSolanaBurn
+        : checkEvmBurn;
     const checkBurnWithTimeout = async () => {
       if (!isMountedRef.current) return;
 
@@ -308,6 +373,7 @@ export function useBurnPolling({
     sourceChainId,
     checkEvmBurn,
     checkSolanaBurn,
+    checkSuiBurn,
   ]);
 
   // Reset function for new transactions

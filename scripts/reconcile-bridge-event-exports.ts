@@ -153,7 +153,7 @@ const parseBurnId = (value: string): { sourceChainId: ChainId; burnHash: string 
 };
 
 const getAlchemyRpcUrl = (sourceChainId: ChainId): string | null => {
-  if (isSolanaChain(sourceChainId)) return null;
+  if (typeof sourceChainId !== "number") return null;
   const subdomain = alchemySubdomains[sourceChainId];
   const key = process.env.ALCHEMY_API_KEY;
   return subdomain && key ? `https://${subdomain}.g.alchemy.com/v2/${key}` : null;

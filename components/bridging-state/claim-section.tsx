@@ -1,6 +1,30 @@
 import { Loader2 } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import ConnectGuard from "@/components/guards/ConnectGuard";
+import SolanaConnectGuard from "@/components/guards/SolanaConnectGuard";
+import SuiConnectGuard from "@/components/guards/SuiConnectGuard";
+import type { ChainType } from "@/lib/types";
 import type { ClaimSectionProps } from "./types";
+
+/**
+ * The claim transaction must be submitted by a wallet on the destination chain.
+ * Reuse the same connect guards as the bridge form so a disconnected wallet
+ * shows "Connect…" instead of a "Switch chain" button that cannot work.
+ */
+function DestinationWalletGuard({
+  chainType,
+  children,
+}: {
+  chainType?: ChainType;
+  children: ReactNode;
+}) {
+  if (chainType === "sui") return <SuiConnectGuard>{children}</SuiConnectGuard>;
+  if (chainType === "solana") {
+    return <SolanaConnectGuard>{children}</SolanaConnectGuard>;
+  }
+  return <ConnectGuard>{children}</ConnectGuard>;
+}
 
 export function ClaimSection({
   automaticClaim,
@@ -9,6 +33,7 @@ export function ClaimSection({
   showClaimButton,
   amount,
   destinationLabel,
+  destinationChainType,
   onDestinationChain,
   isClaiming,
   isCheckingMint,
@@ -89,22 +114,24 @@ export function ClaimSection({
 
   return (
     <div className="flex flex-col gap-2">
-      <Button
-        className="w-full bg-blue-600 hover:bg-blue-700 text-white"
-        disabled={isSwitchingChain || isClaiming}
-        onClick={onClaim}
-      >
-        {isClaiming ? (
-          <span className="flex items-center justify-center gap-2">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Claiming...
-          </span>
-        ) : onDestinationChain ? (
-          `Claim ${amount} USDC`
-        ) : (
-          `Switch chain to ${destinationLabel}`
-        )}
-      </Button>
+      <DestinationWalletGuard chainType={destinationChainType}>
+        <Button
+          className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+          disabled={isSwitchingChain || isClaiming}
+          onClick={onClaim}
+        >
+          {isClaiming ? (
+            <span className="flex items-center justify-center gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Claiming...
+            </span>
+          ) : onDestinationChain ? (
+            `Claim ${amount} USDC`
+          ) : (
+            `Switch chain to ${destinationLabel}`
+          )}
+        </Button>
+      </DestinationWalletGuard>
       {isCheckingMint && (
         <p className="text-xs text-slate-500 text-center">
           Checking mint status...

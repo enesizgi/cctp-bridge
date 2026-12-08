@@ -1,17 +1,20 @@
 import type { BridgeResult } from "@circle-fin/bridge-kit";
 
 // =============================================================================
-// Universal Chain & Address Types (EVM + Solana)
+// Universal Chain & Address Types (EVM + Solana + Sui)
 // =============================================================================
 
 // Solana chain identifiers used by Bridge Kit
 export type SolanaChainId = "Solana_Devnet" | "Solana";
 
-// Universal chain identifier - number for EVM, string for Solana
-export type ChainId = number | SolanaChainId;
+// Sui chain identifiers (not supplied by Bridge Kit - defined locally)
+export type SuiChainId = "Sui" | "Sui_Testnet";
+
+// Universal chain identifier - number for EVM, string for Solana/Sui
+export type ChainId = number | SolanaChainId | SuiChainId;
 
 // Chain ecosystem type
-export type ChainType = "evm" | "solana";
+export type ChainType = "evm" | "solana" | "sui";
 
 // EVM address format (0x-prefixed hex)
 export type EvmAddress = `0x${string}`;
@@ -19,14 +22,20 @@ export type EvmAddress = `0x${string}`;
 // Solana address format (Base58 encoded, 32-44 chars)
 export type SolanaAddress = string;
 
-// Universal address type supporting both ecosystems
-export type UniversalAddress = EvmAddress | SolanaAddress;
+// Sui address format (32-byte, 0x + 64 hex chars)
+export type SuiAddress = `0x${string}`;
+
+// Universal address type supporting all ecosystems
+export type UniversalAddress = EvmAddress | SolanaAddress | SuiAddress;
 
 // EVM transaction hash format (0x + 64 hex chars)
 export type EvmTxHash = `0x${string}`;
 
 // Solana transaction signature format (Base58, ~88 chars)
 export type SolanaTxHash = string;
+
+// Sui transaction digest (Base58, 32-44 chars, no 0x prefix)
+export type SuiTxHash = string;
 
 // Universal transaction hash type
 export type UniversalTxHash = EvmTxHash | SolanaTxHash;
@@ -35,13 +44,28 @@ export type UniversalTxHash = EvmTxHash | SolanaTxHash;
 export const isSolanaChain = (chainId: ChainId): chainId is SolanaChainId =>
   typeof chainId === "string" && chainId.startsWith("Solana");
 
+// Type guard: Check if chain is Sui
+export const isSuiChain = (chainId: ChainId): chainId is SuiChainId =>
+  chainId === "Sui" || chainId === "Sui_Testnet";
+
 // Get chain type from chain identifier
-export const getChainType = (chainId: ChainId): ChainType =>
-  isSolanaChain(chainId) ? "solana" : "evm";
+export const getChainType = (chainId: ChainId): ChainType => {
+  if (isSolanaChain(chainId)) return "solana";
+  if (isSuiChain(chainId)) return "sui";
+  return "evm";
+};
+
+// Check if a chain is not EVM (Solana or Sui)
+export const isNonEvmChain = (chainId: ChainId): boolean =>
+  isSolanaChain(chainId) || isSuiChain(chainId);
 
 // Type guard: Check if address looks like EVM format
 export const isEvmAddress = (address: string): address is EvmAddress =>
   /^0x[a-fA-F0-9]{40}$/.test(address);
+
+// Type guard: Check if address looks like a Sui address (full 32-byte form)
+export const isSuiAddress = (address: string): address is SuiAddress =>
+  /^0x[a-fA-F0-9]{64}$/.test(address);
 
 // =============================================================================
 // Transaction Types (v3 schema)
@@ -164,9 +188,21 @@ export const isValidSolanaTxHash = (value: unknown): value is SolanaTxHash => {
   );
 };
 
-// Validates any transaction hash (EVM or Solana)
+// Validates a Sui transaction digest (Base58, no 0x prefix, typically 43-44 chars)
+export const isValidSuiTxHash = (value: unknown): value is SuiTxHash => {
+  return (
+    typeof value === "string" &&
+    /^[1-9A-HJ-NP-Za-km-z]{32,64}$/.test(value)
+  );
+};
+
+// Validates any transaction hash (EVM, Solana, or Sui)
 export const isValidTxHash = (value: unknown): value is UniversalTxHash => {
-  return isValidEvmTxHash(value) || isValidSolanaTxHash(value);
+  return (
+    isValidEvmTxHash(value) ||
+    isValidSolanaTxHash(value) ||
+    isValidSuiTxHash(value)
+  );
 };
 
 // Safely converts unknown value to EVM tx hash
@@ -183,5 +219,6 @@ export const asTxHash = (value: unknown): EvmTxHash | undefined => {
 export const asUniversalTxHash = (value: unknown): UniversalTxHash | undefined => {
   if (isValidEvmTxHash(value)) return value;
   if (isValidSolanaTxHash(value)) return value;
+  if (isValidSuiTxHash(value)) return value;
   return undefined;
 };

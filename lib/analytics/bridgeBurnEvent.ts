@@ -2,6 +2,7 @@ import {
   getChainType,
   isValidEvmTxHash,
   isValidSolanaTxHash,
+  isValidSuiTxHash,
   type ChainId,
   type UniversalTxHash,
 } from "@/lib/types";
@@ -41,7 +42,12 @@ export interface ParsedBridgeBurnEventMetadata {
 }
 
 const DECIMAL_USDC_PATTERN = /^\d+(?:\.\d{1,6})?$/;
-const SOLANA_CHAIN_IDS = new Set(["Solana", "Solana_Devnet"]);
+const NON_EVM_CHAIN_IDS = new Set([
+  "Solana",
+  "Solana_Devnet",
+  "Sui",
+  "Sui_Testnet",
+]);
 
 export class BridgeBurnEventValidationError extends Error {
   constructor(message: string) {
@@ -68,7 +74,7 @@ const normalizeChainId = (value: unknown): ChainId => {
 
   if (typeof value === "string") {
     const trimmed = value.trim();
-    if (SOLANA_CHAIN_IDS.has(trimmed)) return trimmed as ChainId;
+    if (NON_EVM_CHAIN_IDS.has(trimmed)) return trimmed as ChainId;
     if (/^\d+$/.test(trimmed)) {
       const parsed = Number(trimmed);
       if (Number.isSafeInteger(parsed) && parsed > 0) return parsed;
@@ -91,6 +97,13 @@ const normalizeBurnHash = (value: unknown, sourceChainId: ChainId): UniversalTxH
       throw new BridgeBurnEventValidationError("Invalid EVM burn hash");
     }
     return trimmed.toLowerCase() as UniversalTxHash;
+  }
+
+  if (getChainType(sourceChainId) === "sui") {
+    if (!isValidSuiTxHash(trimmed)) {
+      throw new BridgeBurnEventValidationError("Invalid Sui burn digest");
+    }
+    return trimmed as UniversalTxHash;
   }
 
   if (!isValidSolanaTxHash(trimmed)) {

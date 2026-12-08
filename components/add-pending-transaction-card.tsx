@@ -39,6 +39,7 @@ import {
   type LocalTransaction,
   type UniversalTxHash,
   isSolanaChain,
+  isSuiChain,
   isValidTxHash,
 } from "@/lib/types";
 import type { SolanaChainId } from "@/lib/cctp/types";
@@ -61,7 +62,7 @@ const getChainSelectId = (chain: UniversalChainDefinition): string => {
     return String((chain as { chainId: number }).chainId);
   }
 
-  if (chain.type === "solana") {
+  if (chain.type === "solana" || chain.type === "sui") {
     return (chain as { chain: string }).chain;
   }
 
@@ -69,7 +70,7 @@ const getChainSelectId = (chain: UniversalChainDefinition): string => {
 };
 
 const parseChainSelectId = (value: string): ChainId => {
-  if (value.startsWith("Solana")) {
+  if (value.startsWith("Solana") || value.startsWith("Sui")) {
     return value as ChainId;
   }
 
@@ -77,7 +78,7 @@ const parseChainSelectId = (value: string): ChainId => {
 };
 
 const getExistingHashKey = (transaction: LocalTransaction): string => {
-  if (isSolanaChain(transaction.originChain)) {
+  if (isSolanaChain(transaction.originChain) || isSuiChain(transaction.originChain)) {
     return transaction.hash;
   }
 
@@ -93,7 +94,7 @@ const getChainDisplayName = (
       return (candidate as { chainId: number }).chainId === chainId;
     }
 
-    if (candidate.type === "solana") {
+    if (candidate.type === "solana" || candidate.type === "sui") {
       return (candidate as { chain: string }).chain === chainId;
     }
 
@@ -379,6 +380,13 @@ export function AddPendingTransactionCard({
         }
 
         resolvedTargetAddress = recipientVerification.recipientAddress;
+      } else if (isSuiChain(targetChainId)) {
+        // Sui addresses are the full 32-byte mintRecipient; do not truncate.
+        const rawRecipient = attestationData.mintRecipient;
+        resolvedTargetAddress =
+          rawRecipient && rawRecipient.startsWith("0x")
+            ? rawRecipient.toLowerCase()
+            : rawRecipient;
       } else {
         const rawRecipient = attestationData.mintRecipient;
         if (rawRecipient && rawRecipient.startsWith("0x")) {
@@ -498,7 +506,7 @@ export function AddPendingTransactionCard({
                             (chain as { chainId: number }).chainId === selectedChainId
                           );
                         }
-                        if (chain.type === "solana") {
+                        if (chain.type === "solana" || chain.type === "sui") {
                           return (
                             (chain as { chain: ChainId }).chain === selectedChainId
                           );

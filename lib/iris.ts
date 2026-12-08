@@ -6,7 +6,13 @@
 
 import { getCctpDomainId, getCctpDomainIdUniversal, isTestnetChain, isTestnetChainUniversal } from "./contracts";
 import type { ChainId } from "./types";
-import { isSolanaChain, isValidEvmTxHash, isValidSolanaTxHash } from "./types";
+import {
+  isSolanaChain,
+  isSuiChain,
+  isValidEvmTxHash,
+  isValidSolanaTxHash,
+  isValidSuiTxHash,
+} from "./types";
 import { irisRateLimiter } from "./utils/rateLimiter";
 
 const IRIS_API_ENDPOINTS = {
@@ -248,6 +254,10 @@ function normalizeSourceTxHash(
   const trimmed = maybeHash.trim();
   if (!trimmed) return undefined;
 
+  if (isSuiChain(sourceChainId)) {
+    return isValidSuiTxHash(trimmed) ? trimmed : undefined;
+  }
+
   if (isSolanaChain(sourceChainId)) {
     return isValidSolanaTxHash(trimmed) ? trimmed : undefined;
   }
@@ -392,7 +402,14 @@ export async function fetchAttestationUniversal(
 
   // Normalize tx hash based on chain type
   let normalizedHash: string;
-  if (isSolanaChain(sourceChainId)) {
+  if (isSuiChain(sourceChainId)) {
+    // Sui digests are Base58 encoded and must NOT have a 0x prefix.
+    normalizedHash = burnTxHash.trim();
+    if (!isValidSuiTxHash(normalizedHash)) {
+      console.error("Invalid Sui transaction digest format");
+      return null;
+    }
+  } else if (isSolanaChain(sourceChainId)) {
     // Solana signatures are Base58 encoded, use as-is (trimmed)
     normalizedHash = burnTxHash.trim();
     if (!isValidSolanaTxHash(normalizedHash)) {

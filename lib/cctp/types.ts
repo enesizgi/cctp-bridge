@@ -15,11 +15,14 @@ export type EvmChainId = number;
 /** Solana chain identifiers */
 export type SolanaChainId = "Solana" | "Solana_Devnet";
 
-/** Universal chain identifier - number for EVM, string for Solana */
-export type ChainId = EvmChainId | SolanaChainId;
+/** Sui chain identifiers (not supplied by Bridge Kit - defined locally) */
+export type SuiChainId = "Sui" | "Sui_Testnet";
+
+/** Universal chain identifier - number for EVM, string for Solana/Sui */
+export type ChainId = EvmChainId | SolanaChainId | SuiChainId;
 
 /** Chain ecosystem type */
-export type ChainType = "evm" | "solana";
+export type ChainType = "evm" | "solana" | "sui";
 
 // =============================================================================
 // Address Types
@@ -31,8 +34,11 @@ export type EvmAddress = `0x${string}`;
 /** Solana address format (Base58 encoded, 32-44 chars) */
 export type SolanaAddress = string;
 
-/** Universal address supporting both ecosystems */
-export type UniversalAddress = EvmAddress | SolanaAddress;
+/** Sui address format (32-byte, 0x + 64 hex chars) */
+export type SuiAddress = `0x${string}`;
+
+/** Universal address supporting all ecosystems */
+export type UniversalAddress = EvmAddress | SolanaAddress | SuiAddress;
 
 // =============================================================================
 // Transaction Hash Types
@@ -44,8 +50,11 @@ export type EvmTxHash = `0x${string}`;
 /** Solana transaction signature (Base58, ~88 chars) */
 export type SolanaTxHash = string;
 
+/** Sui transaction digest (Base58, no 0x prefix, ~43-44 chars) */
+export type SuiTxHash = string;
+
 /** Universal transaction hash */
-export type UniversalTxHash = EvmTxHash | SolanaTxHash;
+export type UniversalTxHash = EvmTxHash | SolanaTxHash | SuiTxHash;
 
 // =============================================================================
 // Type Guards
@@ -55,9 +64,20 @@ export type UniversalTxHash = EvmTxHash | SolanaTxHash;
 export const isSolanaChain = (chainId: ChainId): chainId is SolanaChainId =>
   typeof chainId === "string" && chainId.startsWith("Solana");
 
+/** Check if chain is Sui */
+export const isSuiChain = (chainId: ChainId): chainId is SuiChainId =>
+  chainId === "Sui" || chainId === "Sui_Testnet";
+
+/** Check if chain is not EVM (Solana or Sui) */
+export const isNonEvmChain = (chainId: ChainId): boolean =>
+  isSolanaChain(chainId) || isSuiChain(chainId);
+
 /** Get chain type from chain identifier */
-export const getChainType = (chainId: ChainId): ChainType =>
-  isSolanaChain(chainId) ? "solana" : "evm";
+export const getChainType = (chainId: ChainId): ChainType => {
+  if (isSolanaChain(chainId)) return "solana";
+  if (isSuiChain(chainId)) return "sui";
+  return "evm";
+};
 
 /** Check if address is EVM format */
 export const isEvmAddress = (address: string): address is EvmAddress =>
@@ -66,6 +86,10 @@ export const isEvmAddress = (address: string): address is EvmAddress =>
 /** Check if address is valid Solana format (Base58) */
 export const isSolanaAddress = (address: string): boolean =>
   /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address);
+
+/** Check if address is valid Sui format (full 32-byte form) */
+export const isSuiAddress = (address: string): address is SuiAddress =>
+  /^0x[a-fA-F0-9]{64}$/.test(address);
 
 // =============================================================================
 // Transaction Hash Validation
@@ -92,9 +116,16 @@ export const isValidSolanaTxHash = (value: unknown): value is SolanaTxHash =>
     `^[1-9A-HJ-NP-Za-km-z]{${SOLANA_TX_SIGNATURE_MIN_LENGTH},${SOLANA_TX_SIGNATURE_MAX_LENGTH}}$`
   ).test(value);
 
-/** Validate any transaction hash (EVM or Solana) */
+/**
+ * Sui transaction digests are Base58 encoded and have no 0x prefix.
+ * Mainnet digests are typically 43-44 characters.
+ */
+export const isValidSuiTxHash = (value: unknown): value is SuiTxHash =>
+  typeof value === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,64}$/.test(value);
+
+/** Validate any transaction hash (EVM, Solana, or Sui) */
 export const isValidTxHash = (value: unknown): value is UniversalTxHash =>
-  isValidEvmTxHash(value) || isValidSolanaTxHash(value);
+  isValidEvmTxHash(value) || isValidSolanaTxHash(value) || isValidSuiTxHash(value);
 
 // =============================================================================
 // Transfer Speed

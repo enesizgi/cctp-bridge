@@ -1,0 +1,16 @@
+node_modules
+.next
+.generated
+.local
+.git
+.github
+.vercel
+.agents
+.claude
+.env*
+*.log
+tests
+docs
+README.md
+CLAUDE.md
+AGENTS.md

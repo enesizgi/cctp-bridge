@@ -16,6 +16,7 @@ const SOLANA_WALLET_ADDRESS = vi.hoisted(
 );
 
 vi.mock("wagmi", () => ({
+  useAccount: () => ({ isConnected: true }),
   useSwitchChain: () => ({
     switchChain: switchChainMock,
   }),

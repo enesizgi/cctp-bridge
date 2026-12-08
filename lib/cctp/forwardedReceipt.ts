@@ -3,7 +3,7 @@ import { erc20Abi, parseAbiItem, parseEventLogs, type TransactionReceipt, zeroAd
 import { resolveBridgeChainUniversal } from "@/lib/bridgeConfig";
 import { PublicKey, type ParsedTransactionWithMeta } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { type ChainId, isSolanaChain } from "@/lib/types";
+import { type ChainId, isSolanaChain, isSuiChain } from "@/lib/types";
 import { checkNonceUsed } from "@/lib/cctp/nonce";
 import { createSolanaConnection, createEvmPublicClient } from "@/lib/rpc/clients";
 import { extractNonceFromMessage, extractSourceDomainFromMessage } from "@/lib/simulation";
@@ -26,6 +26,10 @@ export function matchesForwardedReceipt(receipt: TransactionReceipt, message: `0
 }
 
 export async function verifyForwardedMint(destinationChainId: ChainId, hash: string, message: `0x${string}`, recipient: string): Promise<boolean> {
+  // Forwarding/auto-claim is not supported for Sui destinations.
+  if (isSuiChain(destinationChainId)) {
+    return false;
+  }
   const chain = resolveBridgeChainUniversal(destinationChainId);
   if (isSolanaChain(destinationChainId)) {
     if (!chain.usdcAddress) return false;

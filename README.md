@@ -1,8 +1,8 @@
 # CCTP Bridge
 
-Cross-chain USDC bridge supporting **EVM ↔ EVM**, **EVM → Solana**, and **Solana → EVM** transfers using Circle's CCTP v2 protocol.
+Cross-chain USDC bridge supporting **EVM ↔ EVM**, **EVM ↔ Solana**, and **Sui ↔ EVM/Solana** transfers using Circle's CCTP v2 protocol.
 
-Built with Next.js App Router, Wagmi/RainbowKit (EVM), Solana Wallet Adapter, Zustand, and a custom CCTP library.
+Built with Next.js App Router, Wagmi/RainbowKit (EVM), Solana Wallet Adapter, Sui dapp-kit, Zustand, and a custom CCTP library.
 
 ## Getting Started
 
@@ -24,6 +24,13 @@ bun run test:fork:evm    # Optional anvil fork tests; requires EVM_FORK_*_RPC_UR
 | EVM | EVM | Direct CCTP v2 (custom library) |
 | EVM | Solana | Direct CCTP v2 (custom library) |
 | Solana | EVM | Direct CCTP v2 (custom library) |
+| EVM / Solana | Sui | Direct CCTP v2 Move PTB (custom library) |
+| Sui | EVM / Solana | Direct CCTP v2 Move PTB (custom library) |
+
+Sui uses CCTP domain 8 and is not part of Bridge Kit. It is wired as a third
+ecosystem with static chain metadata and hand-built programmable transaction
+blocks. Fast Transfer and Forwarding are not available on Sui routes. See
+[`docs/tasks/sui-bridging.md`](docs/tasks/sui-bridging.md).
 
 Bridge Kit 1.15.1 includes Arc mainnet (5042) and Arc Testnet (5042002), both CCTP domain 26. Refresh both chain and RPC metadata before using newly supported chains. Arc uses the existing EVM app-fee flow; SDK metadata alone is not proof of a completed transfer.
 

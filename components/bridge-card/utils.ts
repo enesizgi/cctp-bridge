@@ -9,8 +9,21 @@ export type ChainOption = {
   label: string;
   id: ChainId;
   chain?: Chain;
-  chainType: "evm" | "solana";
+  chainType: "evm" | "solana" | "sui";
 };
+
+/**
+ * Parse a chain `<Select>` value into a ChainId.
+ * EVM chains use numeric string values; Solana/Sui use their string identifiers.
+ */
+export function parseChainOptionValue(value: string): ChainId | null {
+  if (value.startsWith("Solana") || value.startsWith("Sui")) {
+    return value as ChainId;
+  }
+
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
 
 export function parseAmountToState(input: string): AmountState | null {
   const cleanStr = input.replace(/[^0-9.]/g, "").trim();
@@ -50,7 +63,16 @@ export function buildChainOptions(params: {
       chainType: "solana",
     }));
 
-  return [...evmOptions, ...solanaOptions];
+  const suiOptions: ChainOption[] = params.allBridgeKitChains
+    .filter((chain) => chain.type === "sui")
+    .map((chain) => ({
+      value: chain.chain as string,
+      label: chain.name || (chain.chain as string),
+      id: chain.chain as ChainId,
+      chainType: "sui",
+    }));
+
+  return [...evmOptions, ...solanaOptions, ...suiOptions];
 }
 
 export function buildChainOptionMap(chainOptions: ChainOption[]): Map<ChainId, ChainOption> {
@@ -86,16 +108,20 @@ export function sortChainOptionsByConnection(
 }
 
 export function hasCompleteBridgeForm(params: {
-  sourceChainType: "evm" | "solana";
+  sourceChainType: "evm" | "solana" | "sui";
   solanaConnected: boolean;
+  suiConnected: boolean;
   evmChainConnected: boolean;
   isSourceChainSynced: boolean;
   hasTargetChain: boolean;
   hasAmount: boolean;
 }): boolean {
-  const hasWalletForSource = params.sourceChainType === "solana"
-    ? params.solanaConnected
-    : params.evmChainConnected;
+  const hasWalletForSource =
+    params.sourceChainType === "solana"
+      ? params.solanaConnected
+      : params.sourceChainType === "sui"
+        ? params.suiConnected
+        : params.evmChainConnected;
 
   return (
     hasWalletForSource &&

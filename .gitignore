@@ -38,6 +38,9 @@ next-env.d.ts
 scripts/deployer-keypair.json
 .env*
 
+# Local SQLite database for the Standard fee API
+/.local/
+
 # Local wallet smoke-test environments and design captures
 /.fee-fork-smoke.*/
 /fee-modal-1.45m-updated.png

@@ -99,7 +99,7 @@ export default function AnimatedBackground({
       <footer className="absolute inset-x-4 bottom-4 z-20 flex flex-col items-center gap-2 text-center text-xs font-medium text-slate-400/75">
         <p className="w-full leading-5">
           Bridge native USDC across Ethereum, Base, Arbitrum, Optimism, Polygon,
-          Avalanche, and Solana using Circle CCTP v2.
+          Avalanche, Solana, and Sui using Circle CCTP v2.
         </p>
         <div className="flex items-center justify-center gap-3">
           <span>made by lewi</span>

@@ -98,12 +98,25 @@ export const renderBridgeStatistics = ({
     renderTable([
       ...categoryRows("EVM", statistics.evm),
       ...categoryRows("Solana", statistics.solana),
+      ...(statistics.sui ? categoryRows("Sui", statistics.sui) : []),
       [
         "Total",
         "",
-        formatAmount(statistics.evm.totalVolumeAtomic + statistics.solana.totalVolumeAtomic),
-        formatFeeAmount(statistics.evm.totalFeesAtomic + statistics.solana.totalFeesAtomic),
-        formatCount(statistics.evm.totalBridges + statistics.solana.totalBridges),
+        formatAmount(
+          statistics.evm.totalVolumeAtomic +
+            statistics.solana.totalVolumeAtomic +
+            (statistics.sui?.totalVolumeAtomic ?? 0)
+        ),
+        formatFeeAmount(
+          statistics.evm.totalFeesAtomic +
+            statistics.solana.totalFeesAtomic +
+            (statistics.sui?.totalFeesAtomic ?? 0)
+        ),
+        formatCount(
+          statistics.evm.totalBridges +
+            statistics.solana.totalBridges +
+            (statistics.sui?.totalBridges ?? 0)
+        ),
       ],
     ]),
   ].join("\n");

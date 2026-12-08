@@ -6,8 +6,10 @@ import {
 import {
   type ChainId,
   isSolanaChain,
+  isSuiChain,
   isValidEvmTxHash,
   isValidSolanaTxHash,
+  isValidSuiTxHash,
   type LocalTransaction,
 } from "@/lib/types";
 
@@ -56,7 +58,12 @@ export const parseRouteChainId = (raw: string | undefined): ChainId | null => {
   const decoded = decodeURIComponent(raw).trim();
   const maybeSolana = decoded as ChainId;
 
-  if (decoded === "Solana" || decoded === "Solana_Devnet") {
+  if (
+    decoded === "Solana" ||
+    decoded === "Solana_Devnet" ||
+    decoded === "Sui" ||
+    decoded === "Sui_Testnet"
+  ) {
     return getBridgeChainByIdUniversal(maybeSolana) ? maybeSolana : null;
   }
 
@@ -133,6 +140,11 @@ export const normalizeTxHashForChain = (
   rawId: string
 ): string | null => {
   const trimmed = decodeURIComponent(rawId).trim();
+
+  if (isSuiChain(sourceChainId)) {
+    // Sui digests are Base58 and never carry a 0x prefix.
+    return isValidSuiTxHash(trimmed) ? trimmed : null;
+  }
 
   if (isSolanaChain(sourceChainId)) {
     return isValidSolanaTxHash(trimmed) ? trimmed : null;

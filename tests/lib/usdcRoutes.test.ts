@@ -5,7 +5,14 @@ import { getUsdcChains, getUsdcRoute, getUsdcRoutes } from "@/lib/usdcRoutes";
 describe("public USDC routes", () => {
   it("covers supported mainnet pairs without duplicate or same-chain URLs", () => {
     const chains = getUsdcChains();
-    const supported = getAllSupportedChains("mainnet").filter((chain) => chain.cctp?.contracts?.v2 && chain.usdcAddress);
+    // Sui publishes CCTP v2 packages but no EVM TokenMessenger/MessageTransmitter
+    // contracts, so it is intentionally not part of the public USDC route set.
+    const supported = getAllSupportedChains("mainnet").filter(
+      (chain) =>
+        chain.cctp?.contracts?.v2?.tokenMessenger &&
+        chain.cctp?.contracts?.v2?.messageTransmitter &&
+        chain.usdcAddress
+    );
     expect(chains).toHaveLength(supported.length);
     const routes = getUsdcRoutes();
     expect(routes).toHaveLength(chains.length * (chains.length - 1));

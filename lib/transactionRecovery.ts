@@ -25,6 +25,7 @@ import {
   type UniversalTxHash,
   getChainType,
   isSolanaChain,
+  isSuiChain,
 } from "@/lib/types";
 import { normalizeTxHashForChain } from "@/lib/bridgeRoute";
 
@@ -60,6 +61,15 @@ const resolveTargetAddress = (
     // Claiming requires the connected wallet to be the original intended wallet,
     // so route recovery must not treat the token account as a claimant address.
     return undefined;
+  }
+
+  if (isSuiChain(targetChainId)) {
+    // Sui mintRecipient is the full 32-byte destination address.
+    const normalized = mintRecipient.trim().toLowerCase();
+    const hex = normalized.startsWith("0x") ? normalized.slice(2) : normalized;
+    return /^[0-9a-f]{1,64}$/.test(hex)
+      ? (`0x${hex.padStart(64, "0")}` as UniversalAddress)
+      : undefined;
   }
 
   const normalized = mintRecipient.trim().toLowerCase();

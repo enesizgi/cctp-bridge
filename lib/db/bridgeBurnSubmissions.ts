@@ -20,6 +20,8 @@ export interface BridgeBurnCategoryStatistics {
 export interface BridgeBurnStatistics {
   evm: BridgeBurnCategoryStatistics;
   solana: BridgeBurnCategoryStatistics;
+  /** Optional for backward compatibility with older fixtures. */
+  sui?: BridgeBurnCategoryStatistics;
 }
 
 const createEmptyBridgeBurnCategoryStatistics = (): BridgeBurnCategoryStatistics => ({
@@ -122,12 +124,15 @@ export const getBridgeBurnStatistics = async ({
   const statistics = {
     evm: createEmptyBridgeBurnCategoryStatistics(),
     solana: createEmptyBridgeBurnCategoryStatistics(),
+    sui: createEmptyBridgeBurnCategoryStatistics(),
   } satisfies BridgeBurnStatistics;
 
   for (const row of rows) {
     const category = row.sourceChainId.startsWith("Solana")
       ? statistics.solana
-      : statistics.evm;
+      : row.sourceChainId.startsWith("Sui")
+        ? statistics.sui
+        : statistics.evm;
     const eventCount = Number(row.eventCount);
     const volumeAtomic = Number(row.volumeAtomic);
     const feesAtomic = Number(row.feesAtomic);

@@ -6,6 +6,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useWalletClient } from "wagmi";
 import { useWallet } from "@solana/wallet-adapter-react";
+import { useSuiWalletState } from "@/lib/sui/wallet-context";
 import { formatUnits } from "viem";
 import { type BridgeResult } from "@circle-fin/bridge-kit";
 import { useToast } from "@/components/ui/use-toast";
@@ -48,6 +49,10 @@ export const useCrossEcosystemBridge = () => {
   const solanaWallet = useWallet();
   const solanaAddress = solanaWallet.publicKey?.toBase58();
 
+  // Sui wallet state
+  const suiWallet = useSuiWalletState();
+  const suiAddress = suiWallet.address;
+
   const { toast } = useToast();
   const { addTransaction, updateTransaction } = useTransactionStore();
   const { executeBurn } = useBurn();
@@ -78,6 +83,10 @@ export const useCrossEcosystemBridge = () => {
         if (!solanaWallet.connected || !solanaWallet.wallet?.adapter) {
           throw new Error("Solana wallet not connected");
         }
+      } else if (sourceChainType === "sui") {
+        if (!suiWallet.connected || !suiAddress) {
+          throw new Error("Sui wallet not connected");
+        }
       } else {
         if (!evmProvider || !walletClient) {
           throw new Error("EVM wallet not connected");
@@ -97,7 +106,12 @@ export const useCrossEcosystemBridge = () => {
       const formattedAmount = formatUnits(params.amount, 6);
 
       // Determine sender address based on source chain type
-      const senderAddress = sourceChainType === "solana" ? solanaAddress : evmAddress;
+      const senderAddress =
+        sourceChainType === "solana"
+          ? solanaAddress
+          : sourceChainType === "sui"
+            ? suiAddress
+            : evmAddress;
 
       // Cross-ecosystem transfers must always have an explicit locked destination address.
       if (isCrossEcosystem && !params.targetAddress) {
@@ -292,6 +306,8 @@ export const useCrossEcosystemBridge = () => {
       solanaWallet.wallet,
       evmAddress,
       solanaAddress,
+      suiAddress,
+      suiWallet.connected,
       addTransaction,
       updateTransaction,
       toast,
@@ -306,5 +322,6 @@ export const useCrossEcosystemBridge = () => {
     // Expose wallet connection status for UI checks
     isEvmConnected: !!walletClient,
     isSolanaConnected: solanaWallet.connected,
+    isSuiConnected: suiWallet.connected,
   };
 };

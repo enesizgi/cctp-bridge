@@ -34,7 +34,7 @@ export function BridgePageShell({ children, homepage = false, tracking = false, 
         <div className="flex flex-1 flex-col items-center justify-center gap-[18px] px-4 pt-6 pb-12">
           <div className="space-y-2.5 text-center">
             <h1 className="text-4xl leading-[42px] font-semibold tracking-[-0.045em]">{title ?? (history ? "Transfer history" : progress ? "Your transfer" : tracking ? "Find transfer" : "CCTP Bridge")}</h1>
-            <p className="text-[15px] leading-6 text-muted-foreground">{subtitle ?? (history ? "Your recent USDC transfers, all in one place." : progress ? "Follow your USDC from source to destination." : tracking ? "Look up a CCTP transfer with its source network and transaction hash." : "Native USDC. EVM ↔ Solana. Powered by Circle CCTP.")}</p>
+            <p className="text-[15px] leading-6 text-muted-foreground">{subtitle ?? (history ? "Your recent USDC transfers, all in one place." : progress ? "Follow your USDC from source to destination." : tracking ? "Look up a CCTP transfer with its source network and transaction hash." : "Native USDC. EVM ↔ Solana ↔ Sui. Powered by Circle CCTP.")}</p>
           </div>
           <div className="w-full max-w-[580px]">
             <BridgeContentBoundary>{children}</BridgeContentBoundary>
@@ -61,7 +61,7 @@ export function BridgePageShell({ children, homepage = false, tracking = false, 
           <h1 className="relative inline-block text-4xl font-bold text-white pb-2 ">
             CCTP Bridge
             <span className="hidden md:block absolute text-xs text-blue-500 -top-[7px] -right-[70px] transform rotate-15 bg-slate-800/50 px-2 py-1 rounded-md">
-              {`Now with Solana!`}
+              {`Now with Sui & Solana!`}
             </span>
           </h1>
 

@@ -48,10 +48,13 @@ const extractChainId = (chain: unknown): ChainId | undefined => {
     if (typeof value === "number") return value;
   }
 
-  // Solana chains have string 'chain' identifier (e.g., "Solana_Devnet")
+  // Non-EVM chains have a string 'chain' identifier (e.g., "Solana_Devnet", "Sui")
   if ("chain" in chain && "type" in chain) {
     const chainObj = chain as { chain?: unknown; type?: unknown };
-    if (chainObj.type === "solana" && typeof chainObj.chain === "string") {
+    if (
+      (chainObj.type === "solana" || chainObj.type === "sui") &&
+      typeof chainObj.chain === "string"
+    ) {
       return chainObj.chain as ChainId;
     }
   }
@@ -69,7 +72,8 @@ const normalizeHashCandidate = (hash: string): string => {
 };
 
 const normalizeHashForChain = (hash: string, chainId: ChainId): UniversalTxHash => {
-  if (getChainType(chainId) === "solana") {
+  const chainType = getChainType(chainId);
+  if (chainType === "solana" || chainType === "sui") {
     return hash.trim();
   }
 

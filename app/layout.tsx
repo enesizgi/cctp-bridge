@@ -7,25 +7,25 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   applicationName: "CCTP Bridge",
-  title: "Bridge USDC across EVM & Solana via CCTP",
+  title: "Bridge USDC across EVM, Solana & Sui via CCTP",
   twitter: { card: "summary_large_image", images: ["https://www.cctp.io/og.png"] },
   openGraph: {
     siteName: "CCTP.io",
     type: "website",
-    title: "CCTP Bridge — Bridge USDC across EVM & Solana",
+    title: "CCTP Bridge — Bridge USDC across EVM, Solana & Sui",
     description:
-      "Bridge USDC natively across Ethereum, Arbitrum, Base, Optimism, Polygon, Avalanche, and Solana using Circle's CCTP v2 infrastructure.",
+      "Bridge USDC natively across Ethereum, Arbitrum, Base, Optimism, Polygon, Avalanche, Solana, and Sui using Circle's CCTP v2 infrastructure.",
     images: [
       {
         url: "https://www.cctp.io/og.png",
         width: 1000,
         height: 525,
-        alt: "CCTP Bridge — Bridge native USDC across EVM and Solana",
+        alt: "CCTP Bridge — Bridge native USDC across EVM, Solana and Sui",
       },
     ],
   },
   description:
-    "Bridge USDC natively across EVM chains and Solana using Circle's CCTP v2 infrastructure. Compare Fast and Standard transfers, review fees, and find or resume a transfer.",
+    "Bridge USDC natively across EVM chains, Solana, and Sui using Circle's CCTP v2 infrastructure. Compare Fast and Standard transfers, review fees, and find or resume a transfer.",
   keywords: [
     "USDC",
     "CCTP",

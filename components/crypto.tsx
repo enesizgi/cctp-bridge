@@ -60,6 +60,7 @@ import { createConfig, WagmiProvider } from "wagmi";
 
 import { Toaster } from "./ui/toaster";
 import { SolanaProvider } from "./solana-provider";
+import { SuiProvider } from "./sui-provider";
 import {
   BRIDGEKIT_ENV,
   getWagmiChainsForEnv,
@@ -123,10 +124,12 @@ export default function CryptoProviders({
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
         <RainbowKitProvider>
-          <SolanaProvider>
-            <StandardFeeConfirmationProvider>{children}</StandardFeeConfirmationProvider>
-            <Toaster />
-          </SolanaProvider>
+          <SuiProvider>
+            <SolanaProvider>
+              <StandardFeeConfirmationProvider>{children}</StandardFeeConfirmationProvider>
+              <Toaster />
+            </SolanaProvider>
+          </SuiProvider>
         </RainbowKitProvider>
       </QueryClientProvider>
     </WagmiProvider>

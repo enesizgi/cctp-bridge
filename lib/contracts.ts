@@ -9,7 +9,7 @@ import {
   getAllSupportedChains,
   type BridgeEnvironment,
 } from "./bridgeConfig";
-import type { ChainId, SolanaChainId } from "./types";
+import type { ChainId, SolanaChainId, SuiChainId } from "./types";
 import { createEvmPublicClient } from "@/lib/rpc/clients";
 
 // ABI for MessageTransmitter - only functions we need for direct mint
@@ -85,6 +85,7 @@ export function getCctpDomainIdUniversal(
   const chains = getAllSupportedChains(env);
   const chain = chains.find((c) => {
     if (c.type === "evm") return (c as { chainId: number }).chainId === chainId;
+    if (c.type === "sui") return (c as { chain: SuiChainId }).chain === chainId;
     if (c.type === "solana") return (c as { chain: SolanaChainId }).chain === chainId;
     return false;
   });
@@ -128,7 +129,11 @@ export function getChainIdFromDomainUniversal(
     return (chain as { chainId: number }).chainId;
   }
 
-  // Solana chains use string identifier (chain property)
+  // Non-EVM chains use a string identifier (chain property)
+  if (chain.type === "sui") {
+    return (chain as { chain: SuiChainId }).chain;
+  }
+
   if (chain.type === "solana") {
     return (chain as { chain: SolanaChainId }).chain;
   }
@@ -180,6 +185,7 @@ export function isTestnetChainUniversal(
   const chains = getAllSupportedChains(env);
   const chain = chains.find((c) => {
     if (c.type === "evm") return (c as { chainId: number }).chainId === chainId;
+    if (c.type === "sui") return (c as { chain: SuiChainId }).chain === chainId;
     if (c.type === "solana") return (c as { chain: SolanaChainId }).chain === chainId;
     return false;
   });

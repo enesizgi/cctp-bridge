@@ -1,19 +1,22 @@
 import generatedCctp from "../../.generated/metadata/cctp.generated.json";
+import { SUI_CHAINS } from "@/lib/metadata/sui";
 import type {
   BridgeEnvironment,
   GeneratedCctpMetadata,
   UniversalChainMetadata,
   EvmChainMetadata,
   SolanaChainMetadata,
+  SuiChainMetadata,
 } from "@/lib/metadata/types";
-import type { ChainId, SolanaChainId } from "@/lib/types";
-import { isSolanaChain } from "@/lib/types";
+import type { ChainId, SolanaChainId, SuiChainId } from "@/lib/types";
+import { isSolanaChain, isSuiChain } from "@/lib/types";
 
 export type {
   BridgeEnvironment,
   UniversalChainMetadata,
   EvmChainMetadata,
   SolanaChainMetadata,
+  SuiChainMetadata,
 } from "@/lib/metadata/types";
 
 const DEFAULT_ENV: BridgeEnvironment =
@@ -22,6 +25,15 @@ const DEFAULT_ENV: BridgeEnvironment =
 export const BRIDGEKIT_ENV: BridgeEnvironment = DEFAULT_ENV;
 
 const metadata = generatedCctp as GeneratedCctpMetadata;
+
+/**
+ * Bridge Kit has no Sui provider, so Sui entries are appended statically.
+ * Keep this after the generated metadata to preserve a single lookup surface.
+ */
+const allChainMetadata: UniversalChainMetadata[] = [
+  ...metadata.chains,
+  ...SUI_CHAINS,
+];
 const warnedCrossEnvFallbacks = new Set<string>();
 const warnedDeprecatedEnvVars = new Set<string>();
 const deprecatedEnvVars = [
@@ -39,7 +51,7 @@ for (const envVar of deprecatedEnvVars) {
 }
 
 const warnCrossEnvFallback = (
-  chainType: "evm" | "solana",
+  chainType: "evm" | "solana" | "sui",
   chainIdentifier: number | string,
   requestedEnv: BridgeEnvironment,
   fallbackEnv: BridgeEnvironment
@@ -54,7 +66,7 @@ const warnCrossEnvFallback = (
 };
 
 const byEnv = (env: BridgeEnvironment): UniversalChainMetadata[] =>
-  metadata.chains.filter((chain) => chain.isTestnet === (env === "testnet"));
+  allChainMetadata.filter((chain) => chain.isTestnet === (env === "testnet"));
 
 const findEvmChainById = (
   chainId: number,
@@ -98,6 +110,27 @@ const findSolanaChainById = (
   return fallback;
 };
 
+const findSuiChainById = (
+  chainId: SuiChainId,
+  env: BridgeEnvironment = DEFAULT_ENV
+): SuiChainMetadata | undefined => {
+  const primary = byEnv(env).find(
+    (chain): chain is SuiChainMetadata =>
+      chain.type === "sui" && chain.chain === chainId
+  );
+  if (primary) return primary;
+
+  const fallbackEnv: BridgeEnvironment = env === "mainnet" ? "testnet" : "mainnet";
+  const fallback = byEnv(fallbackEnv).find(
+    (chain): chain is SuiChainMetadata =>
+      chain.type === "sui" && chain.chain === chainId
+  );
+  if (fallback) {
+    warnCrossEnvFallback("sui", chainId, env, fallbackEnv);
+  }
+  return fallback;
+};
+
 export const getAllSupportedChains = (
   env: BridgeEnvironment = DEFAULT_ENV
 ): UniversalChainMetadata[] => byEnv(env);
@@ -114,6 +147,11 @@ export const getSupportedSolanaChains = (
     (chain): chain is SolanaChainMetadata => chain.type === "solana"
   );
 
+export const getSupportedSuiChains = (
+  env: BridgeEnvironment = DEFAULT_ENV
+): SuiChainMetadata[] =>
+  byEnv(env).filter((chain): chain is SuiChainMetadata => chain.type === "sui");
+
 export const resolveBridgeChain = (
   chainId: number,
   env: BridgeEnvironment = DEFAULT_ENV
@@ -129,6 +167,14 @@ export const resolveBridgeChainUniversal = (
   chainId: ChainId,
   env: BridgeEnvironment = DEFAULT_ENV
 ): UniversalChainMetadata => {
+  if (isSuiChain(chainId)) {
+    const chain = findSuiChainById(chainId, env);
+    if (!chain) {
+      throw new Error(`Unsupported Sui chain ${chainId}`);
+    }
+    return chain;
+  }
+
   if (isSolanaChain(chainId)) {
     const chain = findSolanaChainById(chainId, env);
     if (!chain) {
@@ -144,6 +190,7 @@ export const getBridgeChainByIdUniversal = (
   chainId: ChainId,
   env: BridgeEnvironment = DEFAULT_ENV
 ): UniversalChainMetadata | undefined => {
+  if (isSuiChain(chainId)) return findSuiChainById(chainId, env);
   if (isSolanaChain(chainId)) return findSolanaChainById(chainId, env);
   return findEvmChainById(chainId, env);
 };
@@ -215,6 +262,7 @@ export const getChainIdFromDomainUniversal = (
 ): ChainId | null => {
   const chain = byEnv(env).find((item) => item.cctp?.domain === domain);
   if (!chain) return null;
+  if (chain.type === "sui") return chain.chain;
   if (chain.type === "solana") return chain.chain;
   return chain.chainId;
 };

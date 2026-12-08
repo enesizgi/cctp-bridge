@@ -9,7 +9,7 @@ export interface UsdcChain {
   name: string;
   chainId: ChainId;
   gasSymbol: string;
-  type: "evm" | "solana";
+  type: "evm" | "solana" | "sui";
   standardConfirmations?: number;
   fastConfirmations?: number;
   standardAttestation?: string;

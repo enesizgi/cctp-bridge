@@ -9,7 +9,8 @@ import type { BridgeResult } from "@circle-fin/bridge-kit";
 import { useAccount, useSwitchChain } from "wagmi";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useTransactionStore } from "@/lib/store/transactionStore";
-import { ChainId, isSolanaChain, asTxHash, asUniversalTxHash } from "@/lib/types";
+import { ChainId, getChainType, isSolanaChain, isSuiChain, asTxHash, asUniversalTxHash } from "@/lib/types";
+import { useSuiWalletState } from "@/lib/sui/wallet-context";
 import {
   updateStepsBurnComplete,
   updateStepsBurnFailed,
@@ -67,9 +68,10 @@ export function BridgingState({
   onBridgeResultUpdate,
   onMessageExpiredNonce,
 }: BridgingStateProps) {
-  const { chain } = useAccount();
+  const { chainId } = useAccount();
   const { isPending: isSwitchingChain } = useSwitchChain();
   const solanaWallet = useWallet();
+  const suiWallet = useSuiWalletState();
   const { updateTransaction } = useTransactionStore();
 
   // Local state
@@ -268,11 +270,19 @@ export function BridgingState({
   // Check if user is on destination chain
   const onDestinationChain = useMemo(() => {
     if (!destinationChainId) return false;
+    if (isSuiChain(destinationChainId)) {
+      return suiWallet.connected;
+    }
     if (isSolanaChain(destinationChainId)) {
       return solanaWallet.connected;
     }
-    return chain?.id === destinationChainId;
-  }, [destinationChainId, chain?.id, solanaWallet.connected]);
+
+    const expectedChainId =
+      typeof destinationChainId === "number"
+        ? destinationChainId
+        : Number(destinationChainId);
+    return Number.isFinite(expectedChainId) && chainId === expectedChainId;
+  }, [destinationChainId, chainId, solanaWallet.connected, suiWallet.connected]);
 
   // Claim handler callbacks
   const handleClaimSuccess = useCallback(
@@ -480,8 +490,12 @@ export function BridgingState({
     if (hasMintCompleted) return false;
     if (canMint) return true;
     if (attestationReady) return true;
-    // For Solana destinations: show claim button if burn is complete
-    if (destinationChainId && isSolanaChain(destinationChainId) && hasBurnCompleted) {
+    // For non-EVM destinations (Sui/Solana): show claim button if burn is complete
+    if (
+      destinationChainId &&
+      (isSolanaChain(destinationChainId) || isSuiChain(destinationChainId)) &&
+      hasBurnCompleted
+    ) {
       return true;
     }
     return hasFetchAttestation;
@@ -542,6 +556,9 @@ export function BridgingState({
             onCheckForwarding={checkForwardingStatus}
             amount={amount}
             destinationLabel={displayTo.label}
+            destinationChainType={
+              destinationChainId ? getChainType(destinationChainId) : undefined
+            }
             onDestinationChain={onDestinationChain}
             isClaiming={isClaiming}
             isCheckingMint={isCheckingMint}

@@ -11,7 +11,7 @@ import {
 } from "../bridgeConfig";
 import { createEvmPublicClient, createSolanaConnection } from "@/lib/rpc/clients";
 import type { ChainId, SolanaChainId, NonceCheckResult } from "./types";
-import { isSolanaChain } from "./types";
+import { isSolanaChain, isSuiChain } from "./types";
 
 // =============================================================================
 // Constants
@@ -217,6 +217,12 @@ export async function checkNonceUsed(
     // Extract nonce and source domain from message
     const nonce = extractNonceFromMessage(message);
     const sourceDomain = extractSourceDomainFromMessage(message);
+
+    if (isSuiChain(destinationChainId)) {
+      // Sui nonce state lives in the Move MessageTransmitter. The claim path
+      // reports "already minted" from the execution error, so skip the EVM query.
+      return { isUsed: false };
+    }
 
     if (isSolanaChain(destinationChainId)) {
       return await checkSolanaNonceUsed(destinationChainId, nonce);
