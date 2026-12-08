@@ -6,7 +6,7 @@ const nextConfig = {
   experimental: {
     // Security upgrade policy recorded by the Next.js upgrade workflow.
     agentUpgrade: "security",
-    // Docker builds opt into more static-generation workers (8-core host).
+    // Docker sets NEXT_BUILD_CPUS=6 for static-generation workers (8-core host).
     ...(process.env.NEXT_BUILD_CPUS
       ? {
           cpus: Number(process.env.NEXT_BUILD_CPUS),
