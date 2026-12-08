@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import type {
   GeneratedCctpMetadata,
@@ -215,7 +215,33 @@ function toMapByChainId(entries: ChainlistEntry[]): Map<number, ChainlistEntry> 
   return map;
 }
 
+const RPC_CACHE_MAX_AGE_MS = Number(
+  process.env.RPC_METADATA_MAX_AGE_MS ?? 7 * 24 * 60 * 60 * 1000
+);
+
+/**
+ * Docker/CI builds mount `.generated` as a BuildKit cache and set
+ * SKIP_RPC_VALIDATION=1. Revalidate when the cached snapshot is missing or
+ * older than RPC_METADATA_MAX_AGE_MS (default: 7 days).
+ */
+async function canReuseCachedMetadata(): Promise<boolean> {
+  if (process.env.SKIP_RPC_VALIDATION !== "1") return false;
+  try {
+    const info = await stat(RPC_METADATA_PATH);
+    return Date.now() - info.mtimeMs < RPC_CACHE_MAX_AGE_MS;
+  } catch {
+    return false;
+  }
+}
+
 async function main() {
+  if (await canReuseCachedMetadata()) {
+    console.log(
+      `[generate-rpc-candidates] using cached metadata (${RPC_METADATA_PATH}, max age ${RPC_CACHE_MAX_AGE_MS}ms)`
+    );
+    return;
+  }
+
   const cctpRaw = await readFile(CCTP_METADATA_PATH, "utf8");
   const cctpMetadata = JSON.parse(cctpRaw) as GeneratedCctpMetadata;
   const evmChains = cctpMetadata.chains.filter(

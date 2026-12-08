@@ -3,9 +3,13 @@
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
-FROM oven/bun:1.3.14 AS builder
+FROM oven/bun:1.4.5 AS builder
 WORKDIR /app
 ENV HUSKY=0 CI=true NEXT_TELEMETRY_DISABLED=1
+# Reuse validated RPC metadata from the .generated BuildKit cache (7-day TTL)
+# and use more workers for static generation on the 8-core build host.
+ENV SKIP_RPC_VALIDATION=1
+ENV NEXT_BUILD_CPUS=6
 
 # NEXT_PUBLIC_* values are inlined at build time. In Coolify, mark these
 # environment variables as "Build Variable" so they reach the build stage.
@@ -22,8 +26,10 @@ RUN --mount=type=cache,target=/root/.bun/install/cache,sharing=locked \
     bun install --frozen-lockfile
 
 COPY . .
-# prebuild refreshes CCTP metadata and validates RPC endpoints.
+# prebuild refreshes CCTP metadata; RPC validation is reused from the
+# .generated cache when fresh, and Turbopack reuses .next/cache.
 RUN --mount=type=cache,target=/app/.next/cache,sharing=locked \
+    --mount=type=cache,target=/app/.generated,sharing=locked \
     bun run build
 
 # ---------------------------------------------------------------------------
