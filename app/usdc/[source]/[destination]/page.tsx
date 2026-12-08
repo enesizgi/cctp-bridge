@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Suspense } from "react";
-import { getUsdcRoute, getUsdcRoutes } from "@/lib/usdcRoutes";
+import { getUsdcRoute } from "@/lib/usdcRoutes";
 import { serializeUsdcRouteStructuredData } from "@/lib/usdcRouteStructuredData";
 import { BridgePageShell } from "@/components/bridge-page-shell";
 import { BridgeCardSkeleton } from "@/components/bridge-card-skeleton";
@@ -11,9 +11,12 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 
 interface Props { params: Promise<{ source: string; destination: string }> }
 const origin = "https://www.cctp.io";
-export const dynamicParams = false;
+// Route-guide pages are static content. Generate them on first request and
+// cache them with ISR instead of blocking every deploy on 650 prebuilt pages.
+export const dynamicParams = true;
+export const revalidate = 3600;
 export function generateStaticParams() {
-  return getUsdcRoutes().map((route) => ({ source: route.source.slug, destination: route.destination.slug }));
+  return [];
 }
 async function resolveRoute(params: Props["params"]) {
   const { source, destination } = await params;
